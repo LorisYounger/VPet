@@ -26,7 +26,6 @@ using VPet_Simulator.Core;
 using VPet_Simulator.Windows.Interface;
 using VPet_Simulator.Unified.Interface;
 using static VPet_Simulator.Windows.Win32;
-using Item = Steamworks.Ugc.Item;
 
 namespace VPet_Simulator.Windows
 {
@@ -1099,37 +1098,42 @@ namespace VPet_Simulator.Windows
 
             try
             {
-                mods.AuthorID = currentAuthorId;
-                mods.WriteFile();
-
                 if (mods.ItemID == 0)
                 {
                     // Steam 只有创建物品后才会分配 workshopId。先创建不可见草稿，
                     // 完成服务端身份/名称绑定后再公开提交实际内容。
                     ButtonPublish.Text = "正在准备上传".Translate();
-                    var draft = Editor.NewCommunityFile
-                        .WithTitle(mods.Name)
-                        .WithDescription(mods.Intro)
-                        .WithPrivateVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path.FullName);
-                    foreach (string tag in mods.Tag)
-                        draft = draft.WithTag(tag);
-
-                    var draftResult = await draft.SubmitAsync(new ProgressClass(ProgressBarUpload));
-                    if (!draftResult.Success)
+                    var texts = mods.GetWorkshopTexts(SteamApps.GameLanguage);
+                    // 用带标题的语言创建草稿；其它语言只补充各自的文案。
+                    foreach (var (language, text) in texts.OrderByDescending(x => x.Value.Title != null))
                     {
-                        mods.AuthorID = originalAuthorId;
-                        mods.WriteFile();
-                        MessageBoxX.Show("{0} 准备WorkShop上传失败\n请检查网络后重试\n失败原因:{1}"
-                            .Translate(mods.Name, draftResult.Result), "MOD上传失败 {0}".Translate(draftResult.Result));
-                        return;
-                    }
+                        var draft = createdPrivateDraft ? new Editor(mods.ItemID) : Editor.NewCommunityFile.WithPrivateVisibility();
+                        draft = draft.InLanguage(language);
+                        if (text.Title != null)
+                            draft = draft.WithTitle(text.Title);
+                        if (text.Description != null)
+                            draft = draft.WithDescription(text.Description);
 
-                    mods.ItemID = draftResult.FileId.Value;
-                    mods.WriteFile();
-                    createdPrivateDraft = true;
+                        var draftResult = await draft.SubmitAsync();
+                        if (!draftResult.Success)
+                        {
+                            if (createdPrivateDraft)
+                                await DeleteWorkshopDraftAsync(mods, mods.ItemID, originalAuthorId);
+                            MessageBoxX.Show("{0} 准备WorkShop上传失败\n请检查网络后重试\n失败原因:{1}"
+                                .Translate(mods.Name, draftResult.Result), "MOD上传失败 {0}".Translate(draftResult.Result));
+                            return;
+                        }
+                        if (!createdPrivateDraft)
+                        {
+                            mods.ItemID = draftResult.FileId.Value;
+                            mods.AuthorID = currentAuthorId;
+                            createdPrivateDraft = true;
+                            mods.WriteFile();
+                        }
+                    }
                 }
+                else
+                    mods.WriteFile();
 
                 ButtonPublish.Text = "正在验证".Translate();
                 string checkKey = await mw.GenerateAuthKey();
@@ -1151,26 +1155,10 @@ namespace VPet_Simulator.Windows
 
                 ButtonPublish.Text = "正在上传".Translate();
                 ProgressBarUpload.Value = 0;
-                var item = await Item.GetAsync(mods.ItemID);
-                Editor result;
-                if (item == null || createdPrivateDraft)
-                {
-                    result = new Editor(new Steamworks.Data.PublishedFileId() { Value = mods.ItemID })
-                        .WithTitle(mods.Name)
-                        .WithDescription(mods.Intro)
-                        .WithPublicVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path);
-                }
-                else
-                {
-                    result = new Editor(new Steamworks.Data.PublishedFileId() { Value = mods.ItemID })
-                        .WithTitle(item.Value.Title)
-                        .WithDescription(item.Value.Description)
-                        .WithPublicVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path);
-                }
+                var result = new Editor(mods.ItemID)
+                    .WithPublicVisibility()
+                    .WithPreviewFile(mods.Path.FullName + @"\icon.png")
+                    .WithContent(mods.Path);
 
                 foreach (string tag in mods.Tag)
                     result = result.WithTag(tag);
@@ -1181,9 +1169,6 @@ namespace VPet_Simulator.Windows
                 {
                     bool isNewUpload = createdPrivateDraft;
                     createdPrivateDraft = false;
-                    mods.AuthorID = currentAuthorId;
-                    mods.ItemID = r.FileId.Value;
-                    mods.WriteFile();
                     string title = isNewUpload ? "MOD上传成功".Translate() : "MOD更新成功".Translate();
                     string prompt = isNewUpload
                         ? "{0} 成功上传至WorkShop服务器\n是否跳转至创意工坊页面进行编辑详细介绍和图标?".Translate(mods.Name)

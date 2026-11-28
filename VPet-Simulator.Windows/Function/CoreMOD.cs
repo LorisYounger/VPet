@@ -428,6 +428,40 @@ namespace VPet_Simulator.Windows
         public bool IsPassMOD(MainWindow mw) => mw.Set.IsPassMOD(Name);
 #endif
 
+        internal Dictionary<string, (string? Title, string? Description)> GetWorkshopTexts(string steamLanguage)
+        {
+            static string? Translation(ILine line, string key)
+            {
+                var value = (line.Find(key) ?? line.Find(key.Replace("\n", @"\n").Replace("\r", @"\r")))?.Info;
+                return string.IsNullOrWhiteSpace(value) ? null : value.Replace(@"\n", "\n").Replace(@"\r", "\r");
+            }
+
+            var texts = new Dictionary<string, (string? Title, string? Description)>();
+            var lines = new LpsDocument(File.ReadAllText(System.IO.Path.Combine(Path.FullName, "info.lps"))).FindAllLine("lang");
+            foreach (var (culture, language) in new[] { ("en", "english"), ("zh-Hans", "schinese"), ("zh-Hant", "tchinese") })
+            {
+                if (LocalizeCore.CurrentCulture == culture)
+                    steamLanguage = language;
+
+                (string? Title, string? Description) text = default;
+                foreach (var line in lines.Where(line => string.Equals(line.Info, culture, StringComparison.OrdinalIgnoreCase)))
+                {
+                    text.Title = Translation(line, Name) ?? text.Title;
+                    text.Description = Translation(line, Intro) ?? text.Description;
+                }
+                if (text != default)
+                    texts[language] = text;
+            }
+            texts.TryGetValue(steamLanguage, out var original);
+            if (texts.Values.All(text => text.Title == null))
+                original.Title = Name;
+            if (texts.Values.All(text => text.Description == null))
+                original.Description = Intro;
+            if (original != default)
+                texts[steamLanguage] = original;
+            return texts;
+        }
+
         public void WriteFile()
         {
             LpsDocument modlps = new LpsDocument(File.ReadAllText(Path.FullName + @"\info.lps"));

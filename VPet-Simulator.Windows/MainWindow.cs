@@ -2145,7 +2145,10 @@ namespace VPet_Simulator.Windows
                               }
                               Main.Core.Save!.EatFood(rt);
                               Main.Core.Save!.Money += rt.Money;
-                              Main.SayRnd(rt.TranslateTextConvert(Main), desc: rt.FoodToDescription());
+                              var clickText = rt.TranslateTextConvert(Main);
+                              var clickDesc = rt.FoodToDescription();
+                              if (TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
+                                  Main.SayRnd(clickText, desc: clickDesc);
                           }
                       }
                   };
@@ -2322,7 +2325,9 @@ namespace VPet_Simulator.Windows
                   Main.MoveTimer.Elapsed += MoveTimer_Elapsed;
                   Main.SayProcess.Add(Main_OnSay);
                   Main.Event_TouchHead += Main_Event_TouchHead;
+                  Main.Event_TouchHead += () => ActivityLogs.Add(new ActivityLog("touch_head"));
                   Main.Event_TouchBody += Main_Event_TouchBody;
+                  Main.Event_TouchBody += () => ActivityLogs.Add(new ActivityLog("touch_body"));
 
                   HashCheck = HashCheck;
 
@@ -2933,6 +2938,7 @@ namespace VPet_Simulator.Windows
             }
             Main_Event_TouchHead();
             Main_Event_TouchBody();
+            ActivityLogs.Add(new ActivityLog("pinch"));
             Main.Display("pinch", AnimatType.A_Start, () =>
                Main.Display("pinch", AnimatType.B_Loop, DisplayPinch_loop));
             return true;
