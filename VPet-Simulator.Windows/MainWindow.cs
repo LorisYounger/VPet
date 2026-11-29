@@ -567,7 +567,7 @@ namespace VPet_Simulator.Windows
         {
             var strengthMax = Core.Save!.StrengthMax;
 
-            if (Set.AutoBuy && Core.Save!.Money >= 100)
+            if (Set.AutoBuy && Core.Save!.Money >= 100 && Main.State != Main.WorkingState.Travel)
             {
                 bool NeedsItem(FoodType type) => type switch
                 {
