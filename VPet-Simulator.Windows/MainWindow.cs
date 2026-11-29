@@ -561,62 +561,77 @@ namespace VPet_Simulator.Windows
         }
         int lowstrengthAskCountFood = 20;
         int lowstrengthAskCountDrink = 20;
+        internal double MaxPurchaseQuantity => Math.Max(2, Core.Save!.StrengthMax / 100);
+
         private void lowStrength()
         {
             var strengthMax = Core.Save!.StrengthMax;
 
             if (Set.AutoBuy && Core.Save!.Money >= 100)
             {
-                var havemoney = Core.Save!.Money * 0.8;
-                List<Food> food = Foods.FindAll(x => x.Price >= 2 && x.Health >= -5 && x.Exp >= -10 && x.Likability >= 0 && x.Price < havemoney //桌宠不吃负面的食物
-                 && !x.IsOverLoad() // 不吃超模食物
-                );
+                bool NeedsItem(FoodType type) => type switch
+                {
+                    FoodType.Meal => Core.Save.StrengthFood + Core.Save.StoreStrengthFood < Core.Save.StrengthMax * 0.70,
+                    FoodType.Drink => Core.Save.StrengthDrink + Core.Save.StoreStrengthDrink < Core.Save.StrengthMax * 0.70,
+                    _ => Core.Save.Feeling < Core.Save.FeelingMax * 0.50
+                };
 
-                if ((Core.Save!.StrengthFood + Core.Save!.StoreStrengthFood) < strengthMax * 0.70)
-                {//饿了就该吃正餐
-                    food = food.FindAll(x => x.Type == Food.FoodType.Meal && x.StrengthFood > Math.Min(strengthMax * 0.20, 100));
-                    if (food.Count == 0)
-                        return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofood");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource!, Main.DisplayToNomal);
-                }
-                else if ((Core.Save!.StrengthDrink + Core.Save!.StoreStrengthDrink) < strengthMax * 0.70)
+                FoodType type;
+                double minimum;
+                string source;
+                if (NeedsItem(FoodType.Meal))
                 {
-                    food = food.FindAll(x => x.Type == Food.FoodType.Drink && x.StrengthDrink > Math.Min(strengthMax * 0.20, 50));
-                    if (food.Count == 0)
-                        return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autodrink");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    type = FoodType.Meal;
+                    minimum = Math.Min(strengthMax * 0.20, 100);
+                    source = "autofood";
                 }
-                else if (Core.Save!.Feeling < Core.Save!.FeelingMax * 0.50)
+                else if (NeedsItem(FoodType.Drink))
                 {
-                    if (Set.AutoGift)
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Gift && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 50));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    else // 没有自动购买礼物的可以试试自动购买零食能加点是一点
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Snack && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 40));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofeel");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autogift"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    type = FoodType.Drink;
+                    minimum = Math.Min(strengthMax * 0.20, 50);
+                    source = "autodrink";
                 }
+                else if (NeedsItem(FoodType.Gift))
+                {
+                    type = Set.AutoGift ? FoodType.Gift : FoodType.Snack;
+                    minimum = Math.Min(Core.Save.FeelingMax * 0.10, type == FoodType.Gift ? 50 : 40);
+                    source = "autofeel";
+                }
+                else return;
+
+                var maxCount = MaxPurchaseQuantity;
+                var minHealth = type == FoodType.Drink ? -3 : -5;
+                var budget = Core.Save.Money * 0.8;
+                var candidates = new List<(Food item, int count)>();
+                foreach (var food in Foods)
+                {
+                    if (food.Type != type || food.Price < 2 || food.Health < minHealth || food.Exp < -10 || food.Likability < 0)
+                        continue;
+                    var recovery = type switch
+                    {
+                        FoodType.Meal => food.StrengthFood,
+                        FoodType.Drink => food.StrengthDrink,
+                        _ => food.Feeling
+                    };
+                    if (recovery <= 0) continue;
+                    // 合计恢复量须严格超过原门槛，只买够用的份数。
+                    var count = Math.Floor(minimum / recovery) + 1;
+                    if (count <= maxCount && food.Price * count < budget && !food.IsOverLoad())
+                        candidates.Add((food, (int)count));
+                }
+                if (candidates.Count == 0) return;
+
+                var (item, plannedCount) = candidates[Function.Rnd.Next(candidates.Count)];
+                int bought = 0;
+                do
+                {
+                    Core.Save.Money -= item.Price * 1.2;
+                    TakeItem(item);
+                    bought++;
+                } while (bought < plannedCount && NeedsItem(type));
+                TakeItemHandle(item, bought, source);
+                GameSavesData.Statistics![(gint)(type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += bought;
+                Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
             }
             else if (Core.Save!.Mode == IGameSave.ModeType.Happy || Core.Save!.Mode == IGameSave.ModeType.Nomal)
             {

@@ -41,7 +41,7 @@ namespace VPet_Simulator.Windows
             if (!AllowChange)
                 return;
 
-            nibuytimes.Maximum = Math.Max(2, mw.Core.Save!.StrengthMax / 100);
+            nibuytimes.Maximum = mw.MaxPurchaseQuantity;
             nibuytimes.Value = mw.GameSavesData["betterbuysetting"].GetInt("double", 1);
 
             showeatanm = true;//逃出
