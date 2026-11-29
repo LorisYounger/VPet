@@ -611,6 +611,15 @@ public partial class winWorkMenu : WindowX
         mw.Set["workmenu"].SetBool("DIY_Enable", cbDIYName.IsChecked == true);
     }
 
+    private void Label_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (LocalizeCore.CurrentCulture == "zh-Hans")
+            ExtensionFunction.StartURL("https://wiki.exlb.net/vpet/nf/schedule");
+        else if (LocalizeCore.CurrentCulture == "zh-Hant")
+            ExtensionFunction.StartURL("https://wiki.exlb.net/zh-hant/vpet/nf/schedule");
+        else
+            ExtensionFunction.StartURL("https://wiki.exlb.net/en/vpet/nf/schedule");
+    }
 }
 
 
