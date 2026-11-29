@@ -1645,6 +1645,7 @@ namespace VPet_Simulator.Windows
         {
             Path = Path.GroupBy(x => x.Item3.FullName, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToList();
+            Path = CoreMOD.SortModPaths(Path);
             MODPath = Path.Select(x => x.Item3).ToList();
             await Dispatcher.InvokeAsync(new Action(() => LoadingText.Content = "Loading MOD"));
             var blockedWorkshopMods = new List<string>();
@@ -2640,6 +2641,8 @@ namespace VPet_Simulator.Windows
                       if (!cm.SuccessLoad && cm.PluginScan?.Blocked != true)
                           if (cm.Tag.Contains("该模组已损坏"))
                               MessageBoxX.Show("模组 {0} 插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "该模组已损坏".Translate());
+                          else if (cm.Tag.Contains("缺少前置模组"))
+                              MessageBoxX.Show("模组 {0} 未加载\n{1}".Translate(cm.Name, cm.ErrorMessage), "缺少前置模组".Translate());
                           else if (Set.IsPassMOD(cm.Name) || !string.IsNullOrEmpty(cm.ErrorMessage))
                               MessageBoxX.Show("模组 {0} 的代码插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "{0} 未加载代码插件".Translate(cm.Name));
                           else if (Set.IsMSGMOD(cm.Name))
