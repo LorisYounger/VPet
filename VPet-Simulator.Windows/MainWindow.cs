@@ -567,14 +567,95 @@ namespace VPet_Simulator.Windows
         {
             var strengthMax = Core.Save!.StrengthMax;
 
+            bool NeedsItem(FoodType type) => type switch
+            {
+                FoodType.Meal => Core.Save.StrengthFood + Core.Save.StoreStrengthFood < Core.Save.StrengthMax * 0.70,
+                FoodType.Drink => Core.Save.StrengthDrink + Core.Save.StoreStrengthDrink < Core.Save.StrengthMax * 0.70,
+                _ => Core.Save.Feeling < Core.Save.FeelingMax * 0.50
+            };
+
+            if ((Set.AutoEatInventory || Set.AutoGiftInventory) && Main.State != Main.WorkingState.Travel)
+            {
+                FoodType? needType = Set.AutoEatInventory && NeedsItem(FoodType.Meal) ? FoodType.Meal
+                    : Set.AutoEatInventory && NeedsItem(FoodType.Drink) ? FoodType.Drink
+                    : NeedsItem(FoodType.Gift) ? FoodType.Gift
+                    : null;
+
+                if (needType != null)
+                {
+                    var minHealth = needType == FoodType.Drink ? -3 : -5;
+                    var candidates = new List<Food>();
+                    double minimum = 0;
+
+                    void CollectCandidates(Func<Food, bool> predicate)
+                    {
+                        for (int i = 0; i < Items.Count; i++)
+                        {
+                            if (Items[i] is Food food && food.CanUse && food.Visibility && food.Count > 0
+                                && food.Health >= minHealth && food.Exp >= -10 && food.Likability >= 0
+                                && predicate(food))
+                                candidates.Add(food);
+                        }
+                    }
+
+                    if (needType == FoodType.Meal)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 100);
+                        CollectCandidates(f => f.Type is FoodType.Meal or FoodType.Snack or FoodType.Functional or FoodType.Food && f.StrengthFood > 0);
+                    }
+                    else if (needType == FoodType.Drink)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 50);
+                        CollectCandidates(f => f.Type is FoodType.Drink or FoodType.Functional or FoodType.Food && f.StrengthDrink > 0);
+                    }
+                    else
+                    {
+                        if (Set.AutoGiftInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 50);
+                            CollectCandidates(f => f.Type == FoodType.Gift && f.Feeling > 0);
+                        }
+                        if (candidates.Count == 0 && Set.AutoEatInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 40);
+                            CollectCandidates(f => f.Type == FoodType.Snack && f.Feeling > 0);
+                        }
+                    }
+
+                    if (candidates.Count > 0)
+                    {
+                        var item = candidates[Function.Rnd.Next(candidates.Count)];
+                        var recovery = needType.Value switch
+                        {
+                            FoodType.Meal => item.StrengthFood,
+                            FoodType.Drink => item.StrengthDrink,
+                            _ => item.Feeling
+                        };
+                        int plannedCount = (int)Math.Min(
+                            item.IsSingle ? 1 : item.Count,
+                            Math.Min(MaxPurchaseQuantity, Math.Floor(minimum / recovery) + 1));
+
+                        int used = 0;
+                        do
+                        {
+                            TakeItem(item);
+                            if (!item.IsSingle)
+                                item.Consume(this);
+                            used++;
+                        } while (used < plannedCount && (item.IsSingle || item.Count > 0) && NeedsItem(needType.Value));
+
+                        TakeItemHandle(item, used, "autoitem");
+                        GameSavesData.Statistics![(gint)(item.Type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += used;
+                        if (winInventory != null && !winInventory.IsClosed)
+                            Dispatcher.BeginInvoke(() => { if (winInventory is { IsVisible: true }) winInventory.UpdateList(); });
+                        Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                        return;
+                    }
+                }
+            }
+
             if (Set.AutoBuy && Core.Save!.Money >= 100 && Main.State != Main.WorkingState.Travel)
             {
-                bool NeedsItem(FoodType type) => type switch
-                {
-                    FoodType.Meal => Core.Save.StrengthFood + Core.Save.StoreStrengthFood < Core.Save.StrengthMax * 0.70,
-                    FoodType.Drink => Core.Save.StrengthDrink + Core.Save.StoreStrengthDrink < Core.Save.StrengthMax * 0.70,
-                    _ => Core.Save.Feeling < Core.Save.FeelingMax * 0.50
-                };
 
                 FoodType type;
                 double minimum;

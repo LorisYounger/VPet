@@ -30,8 +30,10 @@ namespace VPet_Simulator.Windows
         private bool updatingPagination;
         private string? fixedCategory;
         private Predicate<Item>? selectionFilter;
-        private bool multiple;
-        public List<Item> SelectedItems { get; } = new();
+        private readonly bool? selectionMode;
+        private bool allowSaveSettings;
+        private Grid? _singleSelectedCell;
+        public Dictionary<Item, int> SelectedItems { get; } = new();
 
 
         /// <summary>
@@ -55,45 +57,207 @@ namespace VPet_Simulator.Windows
             this.mw = mw;
             fixedCategory = category;
             selectionFilter = filter;
+            selectionMode = multiple;
             InitializeComponent();
             Loaded += winInventory_Loaded;
+
+            // 恢复记住的窗口大小
+            var invSet = mw.Set["inventory"];
+            double savedWidth = invSet.GetDouble("width");
+            double savedHeight = invSet.GetDouble("height");
+            if (savedWidth > 0) Width = savedWidth;
+            if (savedHeight > 0) Height = savedHeight;
+
             if (category == null)
             {
                 for (int i = 1; i < Item.ItemTypes.Count; i++)
                     LsbCategory.Items.Add(new ListBoxItem { Content = ("Item_" + Item.ItemTypes[i]).Translate() });
+
+                string savedCategory = invSet.GetString("lastcategory") ?? "";
+                if (!string.IsNullOrEmpty(savedCategory))
+                {
+                    int idx = Item.ItemTypes.IndexOf(savedCategory);
+                    if (idx > 0 && idx < LsbCategory.Items.Count)
+                        LsbCategory.SelectedIndex = idx;
+                }
             }
             else
             {
                 LsbCategory.Visibility = Visibility.Collapsed;
                 CategoryLabel.Text = ("Item_" + category).Translate();
             }
+
+            // 恢复记住的排序方式
+            int savedOrder = invSet.GetInt("lastorder", 0);
+            if (savedOrder >= 0 && savedOrder < LsbSortRule.Items.Count)
+                LsbSortRule.SelectedIndex = savedOrder;
+            LsbSortAsc.SelectedIndex = invSet.GetBool("lastdesc") ? 1 : 0;
+            allowSaveSettings = true;
+
             if (multiple == null) return;
-            this.multiple = multiple.Value;
             Title = "选择物品".Translate();
             IcCommodity.ItemTemplate = (DataTemplate)Resources["InventorySelectCellTemplate"];
             SelectionBar.Visibility = Visibility.Visible;
-            SelectionCountPanel.Visibility = this.multiple ? Visibility.Visible : Visibility.Collapsed;
-            ConfirmSelection.Visibility = this.multiple ? Visibility.Visible : Visibility.Collapsed;
+            SelectionCountPanel.Visibility = multiple.Value ? Visibility.Visible : Visibility.Collapsed;
+            ConfirmSelection.Visibility = multiple.Value ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void SelectionCellChanged(object sender, DependencyPropertyChangedEventArgs e)
+        private void SelectionCellRoot_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            var cell = (ToggleButton)sender;
-            cell.IsChecked = e.NewValue is Item item && SelectedItems.Contains(item);
+            if (sender is Grid root)
+                SyncSelectionCell(root);
+        }
+
+        private void SelectionCellRoot_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is Grid root)
+                SyncSelectionCell(root);
+        }
+
+        private void SyncSelectionCell(Grid root)
+        {
+            if (root.FindName("SelectToggle") is not ToggleButton toggle)
+                return;
+            bool isSelected = root.DataContext is Item item && SelectedItems.TryGetValue(item, out int qty);
+            toggle.IsChecked = isSelected;
+
+            if (root.FindName("SelectQtyBar") is Border qtyBar && root.FindName("TbSelectQty") is TextBox tbQty)
+            {
+                if (isSelected && root.DataContext is Item selectedItem && !selectedItem.IsSingle && selectedItem.Count > 1)
+                {
+                    int count = SelectedItems[selectedItem];
+                    qtyBar.Visibility = Visibility.Visible;
+                    tbQty.Text = count.ToString();
+                    tbQty.ToolTip = $"{count} / {selectedItem.Count}";
+                }
+                else
+                {
+                    qtyBar.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+
+        private void UpdateSelectionBar()
+        {
+            SelectionCount.Text = SelectedItems.Values.Sum().ToString();
+            if (selectionMode == false)
+            {
+                var visibility = SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                SelectionCountPanel.Visibility = visibility;
+                ConfirmSelection.Visibility = visibility;
+            }
+        }
+
+        private void ApplySelectionQuantity(Grid root, int qty)
+        {
+            if (root.DataContext is not Item item || !SelectedItems.ContainsKey(item))
+                return;
+            int clamped = Math.Clamp(qty, 1, item.Count);
+            SelectedItems[item] = clamped;
+            if (root.FindName("TbSelectQty") is TextBox tbQty)
+            {
+                tbQty.Text = clamped.ToString();
+                tbQty.ToolTip = $"{clamped} / {item.Count}";
+            }
+            UpdateSelectionBar();
+        }
+
+        private void CommitSelectionQtyTextBox(TextBox tb)
+        {
+            if (GetSelectCellRoot(tb) is not { } root
+                || root.DataContext is not Item item
+                || !SelectedItems.TryGetValue(item, out int current))
+                return;
+            ApplySelectionQuantity(root, int.TryParse(tb.Text?.Trim(), out int v) ? v : current);
         }
 
         private void SelectionCellClicked(object sender, RoutedEventArgs e)
         {
             var cell = (ToggleButton)sender;
+            var root = (Grid)cell.Parent;
             var item = (Item)cell.DataContext;
-            if (!multiple) SelectedItems.Clear();
-            if (cell.IsChecked == true) SelectedItems.Add(item);
-            else SelectedItems.Remove(item);
-            SelectionCount.Text = SelectedItems.Count.ToString();
-            if (!multiple) DialogResult = true;
+
+            if (selectionMode == false)
+            {
+                var prevCell = _singleSelectedCell;
+                SelectedItems.Clear();
+                if (cell.IsChecked == true)
+                {
+                    SelectedItems[item] = 1;
+                    if (item.IsSingle || item.Count <= 1)
+                    {
+                        DialogResult = true;
+                        return;
+                    }
+                    _singleSelectedCell = root;
+                }
+                else
+                {
+                    _singleSelectedCell = null;
+                }
+                if (prevCell != null && prevCell != root)
+                    SyncSelectionCell(prevCell);
+                SyncSelectionCell(root);
+                UpdateSelectionBar();
+                return;
+            }
+
+            if (cell.IsChecked == true)
+                SelectedItems[item] = SelectedItems.TryGetValue(item, out int existing)
+                    ? Math.Clamp(existing, 1, item.Count)
+                    : 1;
+            else
+                SelectedItems.Remove(item);
+
+            SyncSelectionCell(root);
+            UpdateSelectionBar();
         }
 
-        private void ConfirmSelectionClicked(object sender, RoutedEventArgs e) => DialogResult = true;
+        private void SelectionQtyDecrease_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (GetSelectCellRoot((FrameworkElement)sender) is { DataContext: Item item } root
+                && SelectedItems.TryGetValue(item, out int current))
+                ApplySelectionQuantity(root, current - 1);
+        }
+
+        private void SelectionQtyIncrease_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (GetSelectCellRoot((FrameworkElement)sender) is { DataContext: Item item } root
+                && SelectedItems.TryGetValue(item, out int current))
+                ApplySelectionQuantity(root, current + 1);
+        }
+
+        private void SelectionQty_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && sender is TextBox tb)
+            {
+                CommitSelectionQtyTextBox(tb);
+                e.Handled = true;
+            }
+        }
+
+        private void SelectionQty_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (sender is TextBox tb)
+                CommitSelectionQtyTextBox(tb);
+        }
+
+        private void ConfirmSelectionClicked(object sender, RoutedEventArgs e)
+        {
+            if (Keyboard.FocusedElement is TextBox { Name: "TbSelectQty" } focusedTb)
+                CommitSelectionQtyTextBox(focusedTb);
+            DialogResult = true;
+        }
+
+        private static Grid? GetSelectCellRoot(FrameworkElement element)
+        {
+            for (var cur = element.Parent as FrameworkElement; cur != null; cur = cur.Parent as FrameworkElement)
+                if (cur is Grid { Name: "SelectCellRoot" } grid)
+                    return grid;
+            return null;
+        }
 
         private void winInventory_Loaded(object sender, RoutedEventArgs e)
         {
@@ -106,7 +270,7 @@ namespace VPet_Simulator.Windows
         /// <remarks>
         /// 根据搜索条件、分类、排序规则更新显示的物品列表，并计算总价值
         /// </remarks>
-        private void UpdateList(bool resetPage = false)
+        public void UpdateList(bool resetPage = false)
         {
             if (mw == null) return;
 
@@ -226,9 +390,48 @@ namespace VPet_Simulator.Windows
         /// </summary>
         private void LsbSortRule_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!allowSaveSettings)
+                return;
+            var invSet = mw.Set["inventory"];
+            if (fixedCategory == null)
+            {
+                string cat = LsbCategory.SelectedIndex > 0 && LsbCategory.SelectedIndex < Item.ItemTypes.Count
+                    ? Item.ItemTypes[LsbCategory.SelectedIndex]
+                    : "";
+                invSet.SetString("lastcategory", cat);
+            }
+            invSet.SetInt("lastorder", LsbSortRule.SelectedIndex);
+            invSet.SetBool("lastdesc", LsbSortAsc.SelectedIndex == 1);
             if (IsLoaded)
                 UpdateList(true);
         }
+
+        private void WindowX_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!IsLoaded || WindowState != WindowState.Normal)
+                return;
+            var invSet = mw.Set["inventory"];
+            invSet.SetDouble("width", ActualWidth);
+            invSet.SetDouble("height", ActualHeight);
+        }
+
+        private void AutoSwitchesBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (selectionMode != null && sender is FrameworkElement fe)
+                fe.Visibility = Visibility.Collapsed;
+        }
+
+        private void Switch_AutoEatInventory_Loaded(object sender, RoutedEventArgs e)
+            => ((Switch)sender).IsChecked = mw.Set.AutoEatInventory;
+
+        private void Switch_AutoEatInventory_Click(object sender, RoutedEventArgs e)
+            => mw.Set.AutoEatInventory = ((Switch)sender).IsChecked == true;
+
+        private void Switch_AutoGiftInventory_Loaded(object sender, RoutedEventArgs e)
+            => ((Switch)sender).IsChecked = mw.Set.AutoGiftInventory;
+
+        private void Switch_AutoGiftInventory_Click(object sender, RoutedEventArgs e)
+            => mw.Set.AutoGiftInventory = ((Switch)sender).IsChecked == true;
 
         ///// <summary>
         ///// 窗口关闭事件处理
@@ -430,9 +633,12 @@ namespace VPet_Simulator.Windows
             if (item is { IsSingle: false, Price: >= 0, Count: > 0 } && mw.Items.Contains(item))
             {
                 ApplyDetailCountFromText();
-                double proceeds = item.Price * _detailCount * .5;
-                item.Consume(mw, _detailCount);
+                int sellCount = _detailCount;
+                double proceeds = item.Price * sellCount * .5;
+                item.Consume(mw, sellCount);
                 mw.GameSavesData.GameSave.Money += proceeds;
+                Toast(message: "出售 {0} x{1} 成功，获得 $ {2:f2}".Translate(item.TranslateName, sellCount, proceeds),
+                    icon: MessageBoxIcon.Success);
             }
             HideDetail();
             UpdateList();
