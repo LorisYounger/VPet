@@ -28,6 +28,8 @@ namespace VPet_Simulator.Windows
         private int _detailCount = 1;
         private int pageSize = 1;
         private bool updatingPagination;
+        private bool updatingCategory;
+        private readonly Dictionary<string, List<string>> subCategories = new();
         private string? fixedCategory;
         private Predicate<Item>? selectionFilter;
         private readonly bool? selectionMode;
@@ -68,23 +70,46 @@ namespace VPet_Simulator.Windows
             if (savedWidth > 0) Width = savedWidth;
             if (savedHeight > 0) Height = savedHeight;
 
+            var mainTypes = new List<string>();
+            for (int i = 0; i < Item.ItemTypes.Count; i++)
+            {
+                string type = Item.ItemTypes[i];
+                if (string.IsNullOrEmpty(type) || type == "Item")
+                    continue;
+                string mainType = Item.GetMainType(type);
+                if (!subCategories.TryGetValue(mainType, out var subs))
+                {
+                    subs = new List<string>();
+                    subCategories[mainType] = subs;
+                    mainTypes.Add(mainType);
+                }
+                if (mainType != type && !subs.Contains(type))
+                    subs.Add(type);
+            }
+
             if (category == null)
             {
-                for (int i = 1; i < Item.ItemTypes.Count; i++)
-                    LsbCategory.Items.Add(new ListBoxItem { Content = ("Item_" + Item.ItemTypes[i]).Translate() });
+                for (int i = 0; i < mainTypes.Count; i++)
+                    LsbCategory.Items.Add(new ListBoxItem { Content = ("Item_" + mainTypes[i]).Translate(), Tag = mainTypes[i] });
 
                 string savedCategory = invSet.GetString("lastcategory") ?? "";
                 if (!string.IsNullOrEmpty(savedCategory))
                 {
-                    int idx = Item.ItemTypes.IndexOf(savedCategory);
-                    if (idx > 0 && idx < LsbCategory.Items.Count)
-                        LsbCategory.SelectedIndex = idx;
+                    string savedMain = Item.GetMainType(savedCategory);
+                    int idx = mainTypes.IndexOf(savedMain);
+                    if (idx >= 0)
+                    {
+                        LsbCategory.SelectedIndex = idx + 1;
+                        RefreshSubCategories(savedMain, savedMain == savedCategory ? null : savedCategory);
+                    }
                 }
             }
             else
             {
                 LsbCategory.Visibility = Visibility.Collapsed;
                 CategoryLabel.Text = ("Item_" + category).Translate();
+                if (category.IndexOf('_') < 0)
+                    RefreshSubCategories(category);
             }
 
             // 恢复记住的排序方式
@@ -290,13 +315,10 @@ namespace VPet_Simulator.Windows
             }
 
             // 分类
-            // 0: 全部（显示所有物品）
             if (selectionFilter != null) items = items.Where(item => selectionFilter(item));
-            if (fixedCategory != null) items = items.Where(item => item.ItemType == fixedCategory);
-            else if (LsbCategory.SelectedIndex > 0)
-            {
-                items = items.Where(x => x.ItemType == Item.ItemTypes[LsbCategory.SelectedIndex]);
-            }
+            string? activeCategory = GetSelectedCategory();
+            if (activeCategory != null)
+                items = items.Where(item => item.IsType(activeCategory));
 
             // 排序
             bool asc = LsbSortAsc.SelectedIndex == 0;
@@ -385,21 +407,59 @@ namespace VPet_Simulator.Windows
         }
 
 
+        private void RefreshSubCategories(string? mainType, string? selectSubType = null)
+        {
+            updatingCategory = true;
+            LsbSubCategory.Items.Clear();
+            if (mainType != null && subCategories.TryGetValue(mainType, out var subs) && subs.Count > 0)
+            {
+                LsbSubCategory.Items.Add(new ListBoxItem { Content = "全部".Translate() });
+                int selectedIndex = 0;
+                for (int i = 0; i < subs.Count; i++)
+                {
+                    string sub = subs[i];
+                    LsbSubCategory.Items.Add(new ListBoxItem { Content = ("Item_" + sub).Translate(), Tag = sub });
+                    if (sub == selectSubType)
+                        selectedIndex = i + 1;
+                }
+                LsbSubCategory.SelectedIndex = selectedIndex;
+                SubCategoryBar.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                SubCategoryBar.Visibility = Visibility.Collapsed;
+            }
+            updatingCategory = false;
+        }
+
+        private string? GetSelectedCategory()
+        {
+            if (SubCategoryBar.Visibility == Visibility.Visible
+                && LsbSubCategory.SelectedItem is ListBoxItem { Tag: string sub })
+                return sub;
+            if (fixedCategory != null)
+                return fixedCategory;
+            return (LsbCategory.SelectedItem as ListBoxItem)?.Tag as string;
+        }
+
+        private void LsbCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!allowSaveSettings || updatingCategory)
+                return;
+            RefreshSubCategories((LsbCategory.SelectedItem as ListBoxItem)?.Tag as string);
+            LsbSortRule_SelectionChanged(sender, e);
+        }
+
         /// <summary>
         /// 排序规则选择改变事件处理
         /// </summary>
         private void LsbSortRule_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!allowSaveSettings)
+            if (!allowSaveSettings || updatingCategory)
                 return;
             var invSet = mw.Set["inventory"];
             if (fixedCategory == null)
-            {
-                string cat = LsbCategory.SelectedIndex > 0 && LsbCategory.SelectedIndex < Item.ItemTypes.Count
-                    ? Item.ItemTypes[LsbCategory.SelectedIndex]
-                    : "";
-                invSet.SetString("lastcategory", cat);
-            }
+                invSet.SetString("lastcategory", GetSelectedCategory() ?? "");
             invSet.SetInt("lastorder", LsbSortRule.SelectedIndex);
             invSet.SetBool("lastdesc", LsbSortAsc.SelectedIndex == 1);
             if (IsLoaded)

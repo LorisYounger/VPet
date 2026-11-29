@@ -92,3 +92,11 @@ MOD 目录不存在，可能已被删除或取消订阅。#MOD directory does no
 当宠物不开心的时候会自己使用物品栏里的礼物#When unhappy, the pet will use gifts from the inventory on its own:|
 出售 {0} x{1} 成功，获得 $ {2:f2}#Sold {0} x{1} for $ {2:f2}:|
 al_take_autoitem#{name} used {0} x {1} from backpack:|
+子分类#Subcategory:|
+Item_Food_Meal#Main Dishes:|
+Item_Food_Snack#Snacks:|
+Item_Food_Drink#Drinks:|
+Item_Food_Functional#Functional:|
+Item_Food_Drug#Medicine:|
+Item_Food_Gift#Gift:|
+Item_Food_Other#Other:|

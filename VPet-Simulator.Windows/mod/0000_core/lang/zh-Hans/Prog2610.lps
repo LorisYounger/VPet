@@ -92,3 +92,11 @@ MOD 目录不存在，可能已被删除或取消订阅。#MOD 目錄不存在�
 当宠物不开心的时候会自己使用物品栏里的礼物#当宠物不开心的时候会自己使用物品栏里的礼物:|
 出售 {0} x{1} 成功，获得 $ {2:f2}#出售 {0} x{1} 成功，获得 $ {2:f2}:|
 al_take_autoitem#{name}自己从背包使用了 {0} x {1}:|
+子分类#子分类:|
+Item_Food_Meal#正餐:|
+Item_Food_Snack#零食:|
+Item_Food_Drink#饮料:|
+Item_Food_Functional#功能性:|
+Item_Food_Drug#药品:|
+Item_Food_Gift#礼品:|
+Item_Food_Other#其他:|

@@ -297,11 +297,12 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition />
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border x:Name="SelectionBar" Grid.Row="3" Margin="0,8,0,0" Padding="10,8" CornerRadius="6"
+        <Border x:Name="SelectionBar" Grid.Row="4" Margin="0,8,0,0" Padding="10,8" CornerRadius="6"
                 Background="{DynamicResource SecondaryTrans4}" Visibility="Collapsed">
             <Grid>
                 <TextBlock x:Name="SelectionCountPanel" VerticalAlignment="Center"
@@ -329,7 +330,7 @@
             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
                 <ListBox x:Name="LsbCategory" Style="{StaticResource CategoryListBoxStyle}" SelectedIndex="0"
                         pu:ListBoxHelper.ItemsPadding="15,8" pu:ListBoxHelper.ItemsCornerRadius="6"
-                        SelectionChanged="LsbSortRule_SelectionChanged">
+                        SelectionChanged="LsbCategory_SelectionChanged">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal" />
@@ -340,8 +341,30 @@
             </ScrollViewer>
         </Grid>
 
+        <!-- 子分类 Tab -->
+        <Border x:Name="SubCategoryBar" Grid.Row="1" Margin="0,4,0,0" CornerRadius="6"
+                Background="{DynamicResource SecondaryTrans4}" Visibility="Collapsed">
+            <Grid Margin="8,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{ll:Str 子分类}" FontSize="14" Margin="5,0,10,0"
+                        Foreground="{DynamicResource DARKPrimary}" VerticalAlignment="Center" />
+                <ListBox x:Name="LsbSubCategory" Grid.Column="1" Style="{StaticResource CategoryListBoxStyle}"
+                        FontSize="13" pu:ListBoxHelper.ItemsPadding="10,5" pu:ListBoxHelper.ItemsCornerRadius="5"
+                        SelectionChanged="LsbSortRule_SelectionChanged">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </Grid>
+        </Border>
+
         <!-- 排序 Tab -->
-        <Border Grid.Row="1" Margin="0,6,0,10" CornerRadius="6" Background="{DynamicResource SecondaryTrans4}">
+        <Border Grid.Row="2" Margin="0,6,0,10" CornerRadius="6" Background="{DynamicResource SecondaryTrans4}">
             <Grid Margin="8,6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -390,7 +413,7 @@
         </Border>
 
         <!-- 网格背包 -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <Grid.RowDefinitions>
                 <RowDefinition />
                 <RowDefinition Height="Auto" />
