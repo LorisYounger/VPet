@@ -38,6 +38,8 @@ namespace VPet_Simulator.Windows
             enablefunction = !this["gameconfig"].GetBool("nofunction");
             autobuy = this["gameconfig"].GetBool("autobuy");
             autogift = this["gameconfig"].GetBool("autogift");
+            autoeatinventory = this["gameconfig"].GetBool("autoeatinventory");
+            autogiftinventory = this["gameconfig"].GetBool("autogiftinventory");
             autochangewindow = !this["gameconfig"].GetBool("autochangewindow");
             this.mw = mw;
         }
@@ -449,6 +451,32 @@ namespace VPet_Simulator.Windows
             {
                 autogift = value;
                 this["gameconfig"].SetBool("autogift", value);
+            }
+        }
+        bool autoeatinventory;
+        /// <summary>
+        /// 允许桌宠自动食用物品栏的食物
+        /// </summary>
+        public bool AutoEatInventory
+        {
+            get => autoeatinventory;
+            set
+            {
+                autoeatinventory = value;
+                this["gameconfig"].SetBool("autoeatinventory", value);
+            }
+        }
+        bool autogiftinventory;
+        /// <summary>
+        /// 允许桌宠自动使用物品栏的礼物
+        /// </summary>
+        public bool AutoGiftInventory
+        {
+            get => autogiftinventory;
+            set
+            {
+                autogiftinventory = value;
+                this["gameconfig"].SetBool("autogiftinventory", value);
             }
         }
         /// <summary>
