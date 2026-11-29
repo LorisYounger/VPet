@@ -223,10 +223,10 @@ namespace VPet_Simulator.Windows
                 return buyTimes;
 
             int bought = 0;
-            //$1000以内的食物允许赊账
+            //$1000以内且直接使用的食物允许赊账，购买进背包不允许赊账
             for (int i = 0; i < buyTimes; i++)
             {
-                if ((item.Price >= 1000 || item.Exp >= 1000) && item.Price >= mw.Core.Save!.Money)
+                if ((!useImmediately || item.Price >= 1000 || item.Exp >= 1000) && item.Price > mw.Core.Save!.Money)
                 {//买不起
                     MessageBoxX.Show("您没有足够金钱来购买 {0}\n您需要 {1:f2} 金钱来购买\n您当前 {2:f2} 拥有金钱"
                         .Translate(item.TranslateName, item.Price, mw.Core.Save!.Money)
