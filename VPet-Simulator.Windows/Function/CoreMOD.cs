@@ -18,9 +18,9 @@ namespace VPet_Simulator.Windows
     internal class CoreMOD : IModInfo
     {
         /// <summary>
-        /// 自动启用MOD名称
+        /// 首次发现时自动启用的内置 MOD 名称
         /// </summary>
-        public static readonly string[] OnModDefList = new string[] { "Core", "PCat" };
+        public static readonly string[] OnModDefList = ["PCat", "TravelPet"];
 
         public static HashSet<string> LoadedDLL { get; } = new HashSet<string>()
         {
@@ -154,6 +154,17 @@ namespace VPet_Simulator.Windows
                 Name += $"({"MOD名称重复".Translate()})";
                 ErrorMessage = "MOD名称重复".Translate();
                 return;
+            }
+
+            if (steamItemId == -2 && OnModDefList.Contains(Name))
+            {
+                var initialized = mw.Set.FindorAddLine("defaultmodinitialized");
+                string key = Name.ToLowerInvariant();
+                if (!initialized.Contains(key))
+                {
+                    mw.Set.OnMod(Name);
+                    initialized.Add(new Sub(key));
+                }
             }
 
             if (!IsOnMOD(mw))
@@ -606,15 +617,8 @@ namespace VPet_Simulator.Windows
     public static class ExtensionSetting
     {
 
-        internal static bool IsOnMod(this Setting t, string ModName)
-        {
-            if (CoreMOD.OnModDefList.Contains(ModName))
-                return true;
-            var line = t.FindLine("onmod");
-            if (line == null)
-                return false;
-            return line.Find(ModName.ToLowerInvariant()) != null;
-        }
+        internal static bool IsOnMod(this Setting t, string ModName) =>
+            ModName == "Core" || t.FindLine("onmod")?.Contains(ModName.ToLowerInvariant()) == true;
         internal static bool IsPassMOD(this Setting t, string ModName)
         {
             var line = t.FindLine("passmod");
