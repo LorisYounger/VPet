@@ -1785,22 +1785,9 @@ namespace VPet_Simulator.Windows
         {
             if (!AllowChange)
                 return;
-            //MessageBoxX.Show("由于没做完,暂不支持数据计算\n敬请期待后续更新", "没做完!", MessageBoxButton.OK, MessageBoxIcon.Warning);
-            if (CalFunctionBox.IsChecked == true)
-            {
-                mw.Set.EnableFunction = true;
-                combCalFunState.IsEnabled = false;
-            }
-            else
-            {
-                mw.Set.EnableFunction = false;
-                combCalFunState.IsEnabled = true;
-                if (mw.Main.State != Main.WorkingState.Nomal)
-                {
-                    mw.Main.WorkTimer!.Visibility = Visibility.Collapsed;
-                    mw.Main.State = Main.WorkingState.Nomal;
-                }
-            }
+            bool enabled = CalFunctionBox.IsChecked == true;
+            mw.Set.SetEnableFunction(enabled);
+            combCalFunState.IsEnabled = !enabled;
         }
 
         private void SwitchMsgOut_Checked(object sender, RoutedEventArgs e)

@@ -106,18 +106,12 @@ public class GameSave_VPet : IGameSave
     /// </summary>
     public double TotalExpGained()
     {
-        double totalExp = 0;
-        // 首先，添加LevelMax的经验值
-        for (int i = 1; i <= LevelMax; i++)
-        {
-            for (int j = 100 * i + 1; j <= 1000 + 100 * i; j++)
-                totalExp += 200 * j - 100;
-        }
-        // 然后，添加当前等级的经验值
-        totalExp += (Level - 100 * LevelMax) * (200 * (Level - 1) - 100);
-        // 最后，添加剩余的经验值
-        totalExp += Exp;
-        return totalExp;
+        // 1 级升到当前等级的门槛和是 100 × (Level - 1)²。
+        // 第 k 次突破从 1000 + 100k 级升至 100 + 100k 级（k 从 0 起），
+        // 其累计经验偏移为 100 × [(1000+100k)² - (99+100k)²]。
+        double level = Level - 1d;
+        double tiers = LevelMax;
+        return Exp + 100 * (level * level + 901 * tiers * (999 + 100 * tiers));
     }
     /// <summary>
     /// 升级所需经验值

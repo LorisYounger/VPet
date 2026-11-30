@@ -21,7 +21,7 @@ public partial class MainWindow
     /// <summary>
     /// 版本号
     /// </summary>
-    public int version { get; } = 11080;
+    public int version { get; } = 11081;
     /// <summary>
     /// 版本号
     /// </summary>

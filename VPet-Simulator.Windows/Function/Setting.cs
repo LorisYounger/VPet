@@ -649,14 +649,11 @@ namespace VPet_Simulator.Windows
         public void SetEnableFunction(bool enableFunction)
         {
             EnableFunction = enableFunction;
-            if (!enableFunction)
+            if (!enableFunction && mw.Main.State is not (Main.WorkingState.Nomal or Main.WorkingState.Travel))
             {
-                if (mw.Main.State != Main.WorkingState.Nomal)
-                {
-                    if(mw.Main.WorkTimer != null)
+                if (mw.Main.WorkTimer != null)
                     mw.Main.WorkTimer.Visibility = Visibility.Collapsed;
-                    mw.Main.State = Main.WorkingState.Nomal;
-                }
+                mw.Main.State = Main.WorkingState.Nomal;
             }
         }
 
