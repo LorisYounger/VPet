@@ -1827,6 +1827,8 @@ namespace VPet_Simulator.Windows
             await Dispatcher.InvokeAsync(() => LoadingText.Content = "尝试加载动画和生成缓存\n该步骤可能会耗时比较长\n请耐心等待".Translate());
             Core.Save = GameSavesData.GameSave;
             Core.Graph = petloader.Graph(Set.Resolution, Dispatcher);
+            if (!Core.Graph.GraphsName.ContainsKey(GraphType.Default) && Set["gameconfig"].Remove("petgraph"))
+                File.WriteAllText(ExtensionValue.BaseDirectory + @$"\Setting{PrefixSave}.lps", Set.ToString());
             Main = await Dispatcher.InvokeAsync(() => new Main(Core));
             Main.Load_0_BaseConsole();
             Main.Load_2_TouchEvent();
