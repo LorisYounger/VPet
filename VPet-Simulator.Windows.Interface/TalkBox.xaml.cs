@@ -163,5 +163,10 @@ namespace VPet_Simulator.Windows.Interface
         /// 聊天设置
         /// </summary>
         void Setting();
+
+        /// <summary>
+        /// 可选：接管普通点击台词展示（返回 true 表示已由当前聊天插件处理）
+        /// </summary>
+        bool TrySayClick(string text, string? desc) => false;
     }
 }

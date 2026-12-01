@@ -344,7 +344,7 @@ namespace VPet_Simulator.Windows
                 Item.UseAction.Add("Toy", [(imw,Item) =>
                   {//玩具: 默认播放玩耍动画
                        var graph = imw.Core.Graph!.FindGraph(Item.Data, AnimatType.A_Start, imw.GameSavesData.GameSave.Mode);
-                       imw.ActivityLogs.Add(new ActivityLog("al_take_item", Item.TranslateName));
+                       imw.ActivityLogs.Add(new ActivityLog("take_item", Item.TranslateName));
                       if (graph == null)
                           {
                              graph = imw.Core.Graph!.FindGraph(Item.Data, AnimatType.Single, imw.GameSavesData.GameSave.Mode);

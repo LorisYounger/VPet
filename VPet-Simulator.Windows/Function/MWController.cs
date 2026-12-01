@@ -55,12 +55,15 @@ namespace VPet_Simulator.Windows
             IsPrimaryScreen = true;
         }
 
+        // 旅行/家园等场景展开时会扩大窗口并给 MGrid 加边距, 边缘距离按桌宠本体(MGrid)计算
+        // MGHost 位于窗口原点, MGrid 相对它的布局偏移即为桌宠在窗口内的偏移
+
         public double GetWindowsDistanceLeft()
         {
             return mw.Dispatcher.Invoke(() =>
             {
-                if (IsPrimaryScreen) return mw.Left;
-                return mw.Left - ScreenBorder.X;
+                double left = mw.Left + System.Windows.Media.VisualTreeHelper.GetOffset(mw.MGrid).X;
+                return IsPrimaryScreen ? left : left - ScreenBorder.X;
             });
         }
 
@@ -68,8 +71,8 @@ namespace VPet_Simulator.Windows
         {
             return mw.Dispatcher.Invoke(() =>
             {
-                if (IsPrimaryScreen) return mw.Top;
-                return mw.Top - ScreenBorder.Y;
+                double top = mw.Top + System.Windows.Media.VisualTreeHelper.GetOffset(mw.MGrid).Y;
+                return IsPrimaryScreen ? top : top - ScreenBorder.Y;
             });
         }
 
@@ -77,8 +80,8 @@ namespace VPet_Simulator.Windows
         {
             return mw.Dispatcher.Invoke(() =>
             {
-                if (IsPrimaryScreen) return System.Windows.SystemParameters.PrimaryScreenWidth - mw.Left - mw.ActualWidth;
-                return ScreenBorder.Width + ScreenBorder.X - mw.Left - mw.ActualWidth;
+                double right = mw.Left + System.Windows.Media.VisualTreeHelper.GetOffset(mw.MGrid).X + mw.MGrid.ActualWidth;
+                return (IsPrimaryScreen ? System.Windows.SystemParameters.PrimaryScreenWidth : ScreenBorder.Width + ScreenBorder.X) - right;
             });
         }
 
@@ -86,8 +89,8 @@ namespace VPet_Simulator.Windows
         {
             return mw.Dispatcher.Invoke(() =>
             {
-                if (IsPrimaryScreen) return System.Windows.SystemParameters.PrimaryScreenHeight - mw.Top - mw.ActualHeight;
-                return ScreenBorder.Height + ScreenBorder.Y - mw.Top - mw.ActualHeight;
+                double bottom = mw.Top + System.Windows.Media.VisualTreeHelper.GetOffset(mw.MGrid).Y + mw.MGrid.ActualHeight;
+                return (IsPrimaryScreen ? System.Windows.SystemParameters.PrimaryScreenHeight : ScreenBorder.Height + ScreenBorder.Y) - bottom;
             });
         }
 
@@ -206,29 +209,29 @@ namespace VPet_Simulator.Windows
         {
             mw.Dispatcher.Invoke(() =>
             {
-                if (GetWindowsDistanceUp() < -0.25 * mw.ActualHeight && GetWindowsDistanceDown() < System.Windows.SystemParameters.PrimaryScreenHeight)
+                if (GetWindowsDistanceUp() < -0.25 * mw.MGrid.ActualHeight && GetWindowsDistanceDown() < System.Windows.SystemParameters.PrimaryScreenHeight)
                 {
                     MoveWindows(0, -GetWindowsDistanceUp() / ZoomRatio);
                 }
-                else if (GetWindowsDistanceDown() < -0.25 * mw.ActualHeight && GetWindowsDistanceUp() < System.Windows.SystemParameters.PrimaryScreenHeight)
+                else if (GetWindowsDistanceDown() < -0.25 * mw.MGrid.ActualHeight && GetWindowsDistanceUp() < System.Windows.SystemParameters.PrimaryScreenHeight)
                 {
                     MoveWindows(0, GetWindowsDistanceDown() / ZoomRatio);
                 }
-                if (GetWindowsDistanceLeft() < -0.25 * mw.ActualWidth && GetWindowsDistanceRight() < System.Windows.SystemParameters.PrimaryScreenWidth)
+                if (GetWindowsDistanceLeft() < -0.25 * mw.MGrid.ActualWidth && GetWindowsDistanceRight() < System.Windows.SystemParameters.PrimaryScreenWidth)
                 {
                     MoveWindows(-GetWindowsDistanceLeft() / ZoomRatio, 0);
                 }
-                else if (GetWindowsDistanceRight() < -0.25 * mw.ActualWidth && GetWindowsDistanceLeft() < System.Windows.SystemParameters.PrimaryScreenWidth)
+                else if (GetWindowsDistanceRight() < -0.25 * mw.MGrid.ActualWidth && GetWindowsDistanceLeft() < System.Windows.SystemParameters.PrimaryScreenWidth)
                 {
                     MoveWindows(GetWindowsDistanceRight() / ZoomRatio, 0);
                 }
             });
         }
         public bool CheckPosition() => mw.Dispatcher.Invoke(() =>
-               GetWindowsDistanceUp() < -0.25 * mw.ActualHeight && GetWindowsDistanceDown() < System.Windows.SystemParameters.PrimaryScreenHeight
-            || GetWindowsDistanceDown() < -0.25 * mw.ActualHeight && GetWindowsDistanceUp() < System.Windows.SystemParameters.PrimaryScreenHeight
-            || GetWindowsDistanceLeft() < -0.25 * mw.ActualWidth && GetWindowsDistanceRight() < System.Windows.SystemParameters.PrimaryScreenWidth
-            || GetWindowsDistanceRight() < -0.25 * mw.ActualWidth && GetWindowsDistanceLeft() < System.Windows.SystemParameters.PrimaryScreenWidth
+               GetWindowsDistanceUp() < -0.25 * mw.MGrid.ActualHeight && GetWindowsDistanceDown() < System.Windows.SystemParameters.PrimaryScreenHeight
+            || GetWindowsDistanceDown() < -0.25 * mw.MGrid.ActualHeight && GetWindowsDistanceUp() < System.Windows.SystemParameters.PrimaryScreenHeight
+            || GetWindowsDistanceLeft() < -0.25 * mw.MGrid.ActualWidth && GetWindowsDistanceRight() < System.Windows.SystemParameters.PrimaryScreenWidth
+            || GetWindowsDistanceRight() < -0.25 * mw.MGrid.ActualWidth && GetWindowsDistanceLeft() < System.Windows.SystemParameters.PrimaryScreenWidth
         );
 
         public bool RePositionActive { get; set; } = true;

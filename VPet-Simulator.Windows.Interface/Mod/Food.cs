@@ -13,7 +13,16 @@ namespace VPet_Simulator.Windows.Interface
 {
     public class Food : Item, IFood
     {
-        public override string ItemType => "Food";
+        public override string ItemType => Type switch
+        {
+            FoodType.Meal => "Food_Meal",
+            FoodType.Snack => "Food_Snack",
+            FoodType.Drink => "Food_Drink",
+            FoodType.Functional => "Food_Functional",
+            FoodType.Drug => "Food_Drug",
+            FoodType.Gift => "Food_Gift",
+            _ => "Food_Other",
+        };
         /// <summary>
         /// 食物类型
         /// </summary>

@@ -77,3 +77,26 @@
 MOD 目录不存在，可能已被删除或取消订阅。#MOD directory does not exist, it may have been deleted or unsubscribed.:|
 打开 MOD 目录失败#Failed to open MOD directory:|
 出售#Sell:|
+缺少前置模组#Missing prerequisite MOD:|
+缺少必需前置模组：{0}#Missing required prerequisite MOD: {0}:|
+需要启用以下任一前置模组：{0}#Requires at least one of the following prerequisite MODs to be enabled: {0}:|
+模组 {0} 未加载\n{1}#MOD {0} was not loaded\n{1}:|
+食用#Eat:|
+饮用#Drink:|
+服用#Take:|
+赠送#Gift:|
+购买物品已放入背包#Purchased item added to backpack:|
+让宠物自己吃物品栏的东西#Let pet eat from inventory:|
+让宠物自己使用物品栏的礼物#Let pet use gifts from inventory:|
+当宠物口渴、饥饿或不开心的时候会自己吃物品栏里的食物#When hungry, thirsty, or unhappy, the pet will eat food from the inventory on its own:|
+当宠物不开心的时候会自己使用物品栏里的礼物#When unhappy, the pet will use gifts from the inventory on its own:|
+出售 {0} x{1} 成功，获得 $ {2:f2}#Sold {0} x{1} for $ {2:f2}:|
+al_take_autoitem#{name} used {0} x {1} from backpack:|
+子分类#Subcategory:|
+Item_Food_Meal#Main Dishes:|
+Item_Food_Snack#Snacks:|
+Item_Food_Drink#Drinks:|
+Item_Food_Functional#Functional:|
+Item_Food_Drug#Medicine:|
+Item_Food_Gift#Gift:|
+Item_Food_Other#Other:|

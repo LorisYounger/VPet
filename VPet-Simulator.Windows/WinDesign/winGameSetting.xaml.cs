@@ -26,7 +26,6 @@ using VPet_Simulator.Core;
 using VPet_Simulator.Windows.Interface;
 using VPet_Simulator.Unified.Interface;
 using static VPet_Simulator.Windows.Win32;
-using Item = Steamworks.Ugc.Item;
 
 namespace VPet_Simulator.Windows
 {
@@ -991,8 +990,6 @@ namespace VPet_Simulator.Windows
                 MessageBoxX.Show("模组 Core 为<虚拟桌宠模拟器>核心文件,无法停用".Translate(), "停用失败".Translate());
                 return;
             }
-            else if (CoreMOD.OnModDefList.Contains(selectedModInfo.Name))
-                return;
             mw.Set.OnModRemove(selectedModInfo.Name);
             ButtonRestart.Visibility = Visibility.Visible;
             ShowModList();
@@ -1061,7 +1058,7 @@ namespace VPet_Simulator.Windows
                 MessageBoxX.Show("请先登录Steam后才能上传文件".Translate(), "上传MOD需要Steam登录".Translate(), MessageBoxIcon.Warning);
                 return;
             }
-            if (CoreMOD.OnModDefList.Contains(mods.Name))
+            if (mods.Name is "Core" || CoreMOD.OnModDefList.Contains(mods.Name))
             {
                 MessageBoxX.Show("模组 Core 为<虚拟桌宠模拟器>核心文件,无法发布\n如需发布自定义内容,请复制并更改名称".Translate(), "MOD上传失败".Translate(), MessageBoxIcon.Error);
                 return;
@@ -1099,37 +1096,42 @@ namespace VPet_Simulator.Windows
 
             try
             {
-                mods.AuthorID = currentAuthorId;
-                mods.WriteFile();
-
                 if (mods.ItemID == 0)
                 {
                     // Steam 只有创建物品后才会分配 workshopId。先创建不可见草稿，
                     // 完成服务端身份/名称绑定后再公开提交实际内容。
                     ButtonPublish.Text = "正在准备上传".Translate();
-                    var draft = Editor.NewCommunityFile
-                        .WithTitle(mods.Name)
-                        .WithDescription(mods.Intro)
-                        .WithPrivateVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path.FullName);
-                    foreach (string tag in mods.Tag)
-                        draft = draft.WithTag(tag);
-
-                    var draftResult = await draft.SubmitAsync(new ProgressClass(ProgressBarUpload));
-                    if (!draftResult.Success)
+                    var texts = mods.GetWorkshopTexts(SteamApps.GameLanguage);
+                    // 用带标题的语言创建草稿；其它语言只补充各自的文案。
+                    foreach (var (language, text) in texts.OrderByDescending(x => x.Value.Title != null))
                     {
-                        mods.AuthorID = originalAuthorId;
-                        mods.WriteFile();
-                        MessageBoxX.Show("{0} 准备WorkShop上传失败\n请检查网络后重试\n失败原因:{1}"
-                            .Translate(mods.Name, draftResult.Result), "MOD上传失败 {0}".Translate(draftResult.Result));
-                        return;
-                    }
+                        var draft = createdPrivateDraft ? new Editor(mods.ItemID) : Editor.NewCommunityFile.WithPrivateVisibility();
+                        draft = draft.InLanguage(language);
+                        if (text.Title != null)
+                            draft = draft.WithTitle(text.Title);
+                        if (text.Description != null)
+                            draft = draft.WithDescription(text.Description);
 
-                    mods.ItemID = draftResult.FileId.Value;
-                    mods.WriteFile();
-                    createdPrivateDraft = true;
+                        var draftResult = await draft.SubmitAsync();
+                        if (!draftResult.Success)
+                        {
+                            if (createdPrivateDraft)
+                                await DeleteWorkshopDraftAsync(mods, mods.ItemID, originalAuthorId);
+                            MessageBoxX.Show("{0} 准备WorkShop上传失败\n请检查网络后重试\n失败原因:{1}"
+                                .Translate(mods.Name, draftResult.Result), "MOD上传失败 {0}".Translate(draftResult.Result));
+                            return;
+                        }
+                        if (!createdPrivateDraft)
+                        {
+                            mods.ItemID = draftResult.FileId.Value;
+                            mods.AuthorID = currentAuthorId;
+                            createdPrivateDraft = true;
+                            mods.WriteFile();
+                        }
+                    }
                 }
+                else
+                    mods.WriteFile();
 
                 ButtonPublish.Text = "正在验证".Translate();
                 string checkKey = await mw.GenerateAuthKey();
@@ -1151,26 +1153,10 @@ namespace VPet_Simulator.Windows
 
                 ButtonPublish.Text = "正在上传".Translate();
                 ProgressBarUpload.Value = 0;
-                var item = await Item.GetAsync(mods.ItemID);
-                Editor result;
-                if (item == null || createdPrivateDraft)
-                {
-                    result = new Editor(new Steamworks.Data.PublishedFileId() { Value = mods.ItemID })
-                        .WithTitle(mods.Name)
-                        .WithDescription(mods.Intro)
-                        .WithPublicVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path);
-                }
-                else
-                {
-                    result = new Editor(new Steamworks.Data.PublishedFileId() { Value = mods.ItemID })
-                        .WithTitle(item.Value.Title)
-                        .WithDescription(item.Value.Description)
-                        .WithPublicVisibility()
-                        .WithPreviewFile(mods.Path.FullName + @"\icon.png")
-                        .WithContent(mods.Path);
-                }
+                var result = new Editor(mods.ItemID)
+                    .WithPublicVisibility()
+                    .WithPreviewFile(mods.Path.FullName + @"\icon.png")
+                    .WithContent(mods.Path);
 
                 foreach (string tag in mods.Tag)
                     result = result.WithTag(tag);
@@ -1181,9 +1167,6 @@ namespace VPet_Simulator.Windows
                 {
                     bool isNewUpload = createdPrivateDraft;
                     createdPrivateDraft = false;
-                    mods.AuthorID = currentAuthorId;
-                    mods.ItemID = r.FileId.Value;
-                    mods.WriteFile();
                     string title = isNewUpload ? "MOD上传成功".Translate() : "MOD更新成功".Translate();
                     string prompt = isNewUpload
                         ? "{0} 成功上传至WorkShop服务器\n是否跳转至创意工坊页面进行编辑详细介绍和图标?".Translate(mods.Name)
@@ -1800,22 +1783,9 @@ namespace VPet_Simulator.Windows
         {
             if (!AllowChange)
                 return;
-            //MessageBoxX.Show("由于没做完,暂不支持数据计算\n敬请期待后续更新", "没做完!", MessageBoxButton.OK, MessageBoxIcon.Warning);
-            if (CalFunctionBox.IsChecked == true)
-            {
-                mw.Set.EnableFunction = true;
-                combCalFunState.IsEnabled = false;
-            }
-            else
-            {
-                mw.Set.EnableFunction = false;
-                combCalFunState.IsEnabled = true;
-                if (mw.Main.State != Main.WorkingState.Nomal)
-                {
-                    mw.Main.WorkTimer!.Visibility = Visibility.Collapsed;
-                    mw.Main.State = Main.WorkingState.Nomal;
-                }
-            }
+            bool enabled = CalFunctionBox.IsChecked == true;
+            mw.Set.SetEnableFunction(enabled);
+            combCalFunState.IsEnabled = !enabled;
         }
 
         private void SwitchMsgOut_Checked(object sender, RoutedEventArgs e)

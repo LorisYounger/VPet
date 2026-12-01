@@ -40,6 +40,7 @@ using MenuItem = System.Windows.Forms.ToolStripMenuItem;
 using MessageBox = System.Windows.MessageBox;
 using Timer = System.Timers.Timer;
 using ToolBar = VPet_Simulator.Core.ToolBar;
+using WpfMenuItem = System.Windows.Controls.MenuItem;
 
 namespace VPet_Simulator.Windows
 {
@@ -560,62 +561,158 @@ namespace VPet_Simulator.Windows
         }
         int lowstrengthAskCountFood = 20;
         int lowstrengthAskCountDrink = 20;
+        internal double MaxPurchaseQuantity => Math.Max(2, Core.Save!.StrengthMax / 100);
+
         private void lowStrength()
         {
             var strengthMax = Core.Save!.StrengthMax;
 
-            if (Set.AutoBuy && Core.Save!.Money >= 100)
+            bool NeedsItem(FoodType type) => type switch
             {
-                var havemoney = Core.Save!.Money * 0.8;
-                List<Food> food = Foods.FindAll(x => x.Price >= 2 && x.Health >= -5 && x.Exp >= -10 && x.Likability >= 0 && x.Price < havemoney //桌宠不吃负面的食物
-                 && !x.IsOverLoad() // 不吃超模食物
-                );
+                FoodType.Meal => Core.Save.StrengthFood + Core.Save.StoreStrengthFood < Core.Save.StrengthMax * 0.70,
+                FoodType.Drink => Core.Save.StrengthDrink + Core.Save.StoreStrengthDrink < Core.Save.StrengthMax * 0.70,
+                _ => Core.Save.Feeling < Core.Save.FeelingMax * 0.50
+            };
 
-                if ((Core.Save!.StrengthFood + Core.Save!.StoreStrengthFood) < strengthMax * 0.70)
-                {//饿了就该吃正餐
-                    food = food.FindAll(x => x.Type == Food.FoodType.Meal && x.StrengthFood > Math.Min(strengthMax * 0.20, 100));
-                    if (food.Count == 0)
-                        return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofood");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource!, Main.DisplayToNomal);
-                }
-                else if ((Core.Save!.StrengthDrink + Core.Save!.StoreStrengthDrink) < strengthMax * 0.70)
+            if ((Set.AutoEatInventory || Set.AutoGiftInventory) && Main.State != Main.WorkingState.Travel)
+            {
+                FoodType? needType = Set.AutoEatInventory && NeedsItem(FoodType.Meal) ? FoodType.Meal
+                    : Set.AutoEatInventory && NeedsItem(FoodType.Drink) ? FoodType.Drink
+                    : NeedsItem(FoodType.Gift) ? FoodType.Gift
+                    : null;
+
+                if (needType != null)
                 {
-                    food = food.FindAll(x => x.Type == Food.FoodType.Drink && x.StrengthDrink > Math.Min(strengthMax * 0.20, 50));
-                    if (food.Count == 0)
+                    var minHealth = needType == FoodType.Drink ? -3 : -5;
+                    var candidates = new List<Food>();
+                    double minimum = 0;
+
+                    void CollectCandidates(Func<Food, bool> predicate)
+                    {
+                        for (int i = 0; i < Items.Count; i++)
+                        {
+                            if (Items[i] is Food food && food.CanUse && food.Visibility && food.Count > 0
+                                && food.Health >= minHealth && food.Exp >= -10 && food.Likability >= 0
+                                && predicate(food))
+                                candidates.Add(food);
+                        }
+                    }
+
+                    if (needType == FoodType.Meal)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 100);
+                        CollectCandidates(f => f.Type is FoodType.Meal or FoodType.Snack or FoodType.Functional or FoodType.Food && f.StrengthFood > 0);
+                    }
+                    else if (needType == FoodType.Drink)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 50);
+                        CollectCandidates(f => f.Type is FoodType.Drink or FoodType.Functional or FoodType.Food && f.StrengthDrink > 0);
+                    }
+                    else
+                    {
+                        if (Set.AutoGiftInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 50);
+                            CollectCandidates(f => f.Type == FoodType.Gift && f.Feeling > 0);
+                        }
+                        if (candidates.Count == 0 && Set.AutoEatInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 40);
+                            CollectCandidates(f => f.Type == FoodType.Snack && f.Feeling > 0);
+                        }
+                    }
+
+                    if (candidates.Count > 0)
+                    {
+                        var item = candidates[Function.Rnd.Next(candidates.Count)];
+                        var recovery = needType.Value switch
+                        {
+                            FoodType.Meal => item.StrengthFood,
+                            FoodType.Drink => item.StrengthDrink,
+                            _ => item.Feeling
+                        };
+                        int plannedCount = (int)Math.Min(
+                            item.IsSingle ? 1 : item.Count,
+                            Math.Min(MaxPurchaseQuantity, Math.Floor(minimum / recovery) + 1));
+
+                        int used = 0;
+                        do
+                        {
+                            TakeItem(item);
+                            if (!item.IsSingle)
+                                item.Consume(this);
+                            used++;
+                        } while (used < plannedCount && (item.IsSingle || item.Count > 0) && NeedsItem(needType.Value));
+
+                        TakeItemHandle(item, used, "autoitem");
+                        GameSavesData.Statistics![(gint)(item.Type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += used;
+                        if (winInventory != null && !winInventory.IsClosed)
+                            Dispatcher.BeginInvoke(() => { if (winInventory is { IsVisible: true }) winInventory.UpdateList(); });
+                        Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
                         return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autodrink");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    }
                 }
-                else if (Core.Save!.Feeling < Core.Save!.FeelingMax * 0.50)
+            }
+
+            if (Set.AutoBuy && Core.Save!.Money >= 100 && Main.State != Main.WorkingState.Travel)
+            {
+
+                FoodType type;
+                double minimum;
+                string source;
+                if (NeedsItem(FoodType.Meal))
                 {
-                    if (Set.AutoGift)
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Gift && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 50));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    else // 没有自动购买礼物的可以试试自动购买零食能加点是一点
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Snack && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 40));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofeel");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autogift"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    type = FoodType.Meal;
+                    minimum = Math.Min(strengthMax * 0.20, 100);
+                    source = "autofood";
                 }
+                else if (NeedsItem(FoodType.Drink))
+                {
+                    type = FoodType.Drink;
+                    minimum = Math.Min(strengthMax * 0.20, 50);
+                    source = "autodrink";
+                }
+                else if (NeedsItem(FoodType.Gift))
+                {
+                    type = Set.AutoGift ? FoodType.Gift : FoodType.Snack;
+                    minimum = Math.Min(Core.Save.FeelingMax * 0.10, type == FoodType.Gift ? 50 : 40);
+                    source = "autofeel";
+                }
+                else return;
+
+                var maxCount = MaxPurchaseQuantity;
+                var minHealth = type == FoodType.Drink ? -3 : -5;
+                var budget = Core.Save.Money * 0.8;
+                var candidates = new List<(Food item, int count)>();
+                foreach (var food in Foods)
+                {
+                    if (food.Type != type || food.Price < 2 || food.Health < minHealth || food.Exp < -10 || food.Likability < 0)
+                        continue;
+                    var recovery = type switch
+                    {
+                        FoodType.Meal => food.StrengthFood,
+                        FoodType.Drink => food.StrengthDrink,
+                        _ => food.Feeling
+                    };
+                    if (recovery <= 0) continue;
+                    // 合计恢复量须严格超过原门槛，只买够用的份数。
+                    var count = Math.Floor(minimum / recovery) + 1;
+                    if (count <= maxCount && food.Price * count < budget && !food.IsOverLoad())
+                        candidates.Add((food, (int)count));
+                }
+                if (candidates.Count == 0) return;
+
+                var (item, plannedCount) = candidates[Function.Rnd.Next(candidates.Count)];
+                int bought = 0;
+                do
+                {
+                    Core.Save.Money -= item.Price * 1.2;
+                    TakeItem(item);
+                    bought++;
+                } while (bought < plannedCount && NeedsItem(type));
+                TakeItemHandle(item, bought, source);
+                GameSavesData.Statistics![(gint)(type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += bought;
+                Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
             }
             else if (Core.Save!.Mode == IGameSave.ModeType.Happy || Core.Save!.Mode == IGameSave.ModeType.Nomal)
             {
@@ -1629,6 +1726,7 @@ namespace VPet_Simulator.Windows
         {
             Path = Path.GroupBy(x => x.Item3.FullName, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToList();
+            Path = CoreMOD.SortModPaths(Path);
             MODPath = Path.Select(x => x.Item3).ToList();
             await Dispatcher.InvokeAsync(new Action(() => LoadingText.Content = "Loading MOD"));
             var blockedWorkshopMods = new List<string>();
@@ -1729,6 +1827,8 @@ namespace VPet_Simulator.Windows
             await Dispatcher.InvokeAsync(() => LoadingText.Content = "尝试加载动画和生成缓存\n该步骤可能会耗时比较长\n请耐心等待".Translate());
             Core.Save = GameSavesData.GameSave;
             Core.Graph = petloader.Graph(Set.Resolution, Dispatcher);
+            if (!Core.Graph.GraphsName.ContainsKey(GraphType.Default) && Set["gameconfig"].Remove("petgraph"))
+                File.WriteAllText(ExtensionValue.BaseDirectory + @$"\Setting{PrefixSave}.lps", Set.ToString());
             Main = await Dispatcher.InvokeAsync(() => new Main(Core));
             Main.Load_0_BaseConsole();
             Main.Load_2_TouchEvent();
@@ -1881,72 +1981,33 @@ namespace VPet_Simulator.Windows
                   Main.ToolBar?.LoadClean();
                   Main.WorkList(out List<Work> ws, out List<Work> ss, out List<Work> ps);
 
-                  if (ws.Count == 0)
+                  void BindWorkCategory(WpfMenuItem menu, Work.WorkType type, int count)
                   {
-                      Main.ToolBar!.MenuWork.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar!.MenuWork.MouseDoubleClick += (x, y) =>
+                      if (count == 0)
+                      {
+                          menu.Visibility = Visibility.Collapsed;
+                          return;
+                      }
+                      menu.MouseDoubleClick += (s, e) =>
                       {
                           Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Work);
+                          ShowWorkMenu(type);
                       };
-                      Main.ToolBar.MenuWork.Click += (x, y) =>
+                      menu.Click += (s, e) =>
                       {
                           Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuWork.Items.Count == 0)
-                              ShowWorkMenu(Work.WorkType.Work);
+                          if (!menu.HasItems) ShowWorkMenu(type);
                       };
                   }
-                  if (ss.Count == 0)
-                  {
-                      Main.ToolBar.MenuStudy.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar.MenuStudy.MouseDoubleClick += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Study);
-                      };
-                      Main.ToolBar.MenuStudy.Click += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuStudy.Items.Count == 0) ShowWorkMenu(Work.WorkType.Study);
-                      };
-                  }
-                  if (ps.Count == 0)
-                  {
-                      Main.ToolBar.MenuPlay.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar.MenuPlay.MouseDoubleClick += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Play);
-                      };
-                      Main.ToolBar.MenuPlay.Click += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuPlay.Items.Count == 0) ShowWorkMenu(Work.WorkType.Play);
-                      };
-                  }
-                  WorkStarMenu = new System.Windows.Controls.MenuItem()
+                  BindWorkCategory(Main.ToolBar!.MenuWork, Work.WorkType.Work, ws.Count);
+                  BindWorkCategory(Main.ToolBar.MenuStudy, Work.WorkType.Study, ss.Count);
+                  BindWorkCategory(Main.ToolBar.MenuPlay, Work.WorkType.Play, ps.Count);
+                  WorkStarMenu = new WpfMenuItem()
                   {
                       Header = "收藏".Translate(),
                       HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center,
                   };
-                  foreach (var w in WorkStar())
-                  {
-                      var mi = new System.Windows.Controls.MenuItem()
-                      {
-                          Header = w.NameTrans
-                      };
-                      mi.Click += (s, e) => Main.ToolBar.StartWork(w.Double(Set["workmenu"].GetInt("double_" + w.Name, 1)));
-                      WorkStarMenu.Items.Add(mi);
-                  }
+                  RefreshWorkStarMenus(WorkStar());
                   Main.ToolBar.MenuInteract.Items.Add(WorkStarMenu);
 
                   //加载主题:
@@ -2183,7 +2244,10 @@ namespace VPet_Simulator.Windows
                               }
                               Main.Core.Save!.EatFood(rt);
                               Main.Core.Save!.Money += rt.Money;
-                              Main.SayRnd(rt.TranslateTextConvert(Main), desc: rt.FoodToDescription());
+                              var clickText = rt.TranslateTextConvert(Main);
+                              var clickDesc = rt.FoodToDescription();
+                              if (TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
+                                  Main.SayRnd(clickText, desc: clickDesc);
                           }
                       }
                   };
@@ -2360,7 +2424,9 @@ namespace VPet_Simulator.Windows
                   Main.MoveTimer.Elapsed += MoveTimer_Elapsed;
                   Main.SayProcess.Add(Main_OnSay);
                   Main.Event_TouchHead += Main_Event_TouchHead;
+                  Main.Event_TouchHead += () => ActivityLogs.Add(new ActivityLog("touch_head"));
                   Main.Event_TouchBody += Main_Event_TouchBody;
+                  Main.Event_TouchBody += () => ActivityLogs.Add(new ActivityLog("touch_body"));
 
                   HashCheck = HashCheck;
 
@@ -2658,6 +2724,8 @@ namespace VPet_Simulator.Windows
                       if (!cm.SuccessLoad && cm.PluginScan?.Blocked != true)
                           if (cm.Tag.Contains("该模组已损坏"))
                               MessageBoxX.Show("模组 {0} 插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "该模组已损坏".Translate());
+                          else if (cm.Tag.Contains("缺少前置模组"))
+                              MessageBoxX.Show("模组 {0} 未加载\n{1}".Translate(cm.Name, cm.ErrorMessage), "缺少前置模组".Translate());
                           else if (Set.IsPassMOD(cm.Name) || !string.IsNullOrEmpty(cm.ErrorMessage))
                               MessageBoxX.Show("模组 {0} 的代码插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "{0} 未加载代码插件".Translate(cm.Name));
                           else if (Set.IsMSGMOD(cm.Name))
@@ -2971,6 +3039,7 @@ namespace VPet_Simulator.Windows
             }
             Main_Event_TouchHead();
             Main_Event_TouchBody();
+            ActivityLogs.Add(new ActivityLog("pinch"));
             Main.Display("pinch", AnimatType.A_Start, () =>
                Main.Display("pinch", AnimatType.B_Loop, DisplayPinch_loop));
             return true;
@@ -2992,15 +3061,55 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public List<Work> WorkStar()
         {
-            List<Work> works = new List<Work>();
-            foreach (var work in Core.Graph!.GraphConfig.Works)
-            {
-                if (Set["work_star"].GetBool(work.Name))
-                    works.Add(work);
-            }
-            return works;
+            var stars = Set["work_star"];
+            return Core.Graph!.GraphConfig.Works.FindAll(work => stars.GetBool(work.Name));
         }
-        public System.Windows.Controls.MenuItem WorkStarMenu = null!;
+        public WpfMenuItem WorkStarMenu = null!;
+
+        internal int GetWorkMultiplier(Work work, out int maximum)
+        {
+            maximum = work.GetMaxMultiplier(Core);
+            if (maximum == 0) return 0;
+            return Math.Clamp(Set["workmenu"].GetInt("double_" + work.Name, 1), 1, maximum);
+        }
+
+        internal void RefreshWorkStarMenus(List<Work> favorites)
+        {
+            var toolbar = Main.ToolBar!;
+            WorkStarMenu.Items.Clear();
+            foreach (var menu in new[] { toolbar.MenuWork, toolbar.MenuStudy, toolbar.MenuPlay })
+            {
+                for (int i = menu.Items.Count - 1; i >= 0; i--)
+                    if (menu.Items[i] is WpfMenuItem item && item.Tag == WorkStarMenu)
+                        menu.Items.RemoveAt(i);
+            }
+
+            foreach (var work in favorites)
+            {
+                var category = work.Type switch
+                {
+                    Work.WorkType.Work => toolbar.MenuWork,
+                    Work.WorkType.Study => toolbar.MenuStudy,
+                    Work.WorkType.Play => toolbar.MenuPlay,
+                    _ => null
+                };
+                var item = new WpfMenuItem { Header = work.NameTrans };
+                void Start(object sender, RoutedEventArgs e)
+                {
+                    int multiplier = GetWorkMultiplier(work, out _);
+                    if (multiplier > 0)
+                        toolbar.StartWork(work.Double(multiplier));
+                }
+                item.Click += Start;
+                WorkStarMenu.Items.Add(item);
+                if (category != null)
+                {
+                    var shortcut = new WpfMenuItem { Header = work.NameTrans, Tag = WorkStarMenu };
+                    shortcut.Click += Start;
+                    category.Items.Add(shortcut);
+                }
+            }
+        }
 
         public async void LevelUP(GameSave_VPet.LevelUpEventArgs args)
         {

@@ -25,7 +25,7 @@ namespace VPet_Simulator.Windows;
 // 一些桌宠功能的实现函数
 public partial class MainWindow : IMainWindow
 {
-    public List<Item>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null)
+    public Dictionary<Item, int>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null)
     {
         var picker = new winInventory(this, category, multiple, filter) { Owner = owner };
         return picker.ShowDialog() == true ? picker.SelectedItems : null;
