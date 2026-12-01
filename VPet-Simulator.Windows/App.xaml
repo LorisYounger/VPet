@@ -29,23 +29,124 @@
 
                     </pu:MessageBoxXSettings>
 
-                    <pu:ToastSettings x:Key="toastSettings">
+                    <pu:ToastSettings x:Key="toastSettings"
+                                      ClearBeforeShow="True"
+                                      Spacing="44"
+                                      AnimationDuration="0:0:0.25">
                         <pu:ToastSettings.LabelStyle>
                             <Style TargetType="Label"
                                    BasedOn="{StaticResource {x:Static pu:Toast.LabelStyleKey}}">
                                 <Setter Property="Padding"
-                                        Value="25,15" />
+                                        Value="16,10" />
+                                <Setter Property="MaxWidth"
+                                        Value="420" />
+                                <Setter Property="FontSize"
+                                        Value="14" />
+                                <Setter Property="FontWeight"
+                                        Value="SemiBold" />
                                 <Setter Property="Background"
                                         Value="{DynamicResource DARKPrimaryText}" />
                                 <Setter Property="Foreground"
+                                        Value="{DynamicResource DARKPrimaryDark}" />
+                                <Setter Property="BorderBrush"
                                         Value="{DynamicResource DARKPrimary}" />
+                                <Setter Property="BorderThickness"
+                                        Value="1.5" />
+                                <Setter Property="IsHitTestVisible"
+                                        Value="False" />
                                 <Setter Property="pu:LabelHelper.CornerRadius"
-                                        Value="5" />
+                                        Value="10" />
                                 <Setter Property="pu:LabelHelper.ShadowColor"
                                         Value="{DynamicResource ShadowColor}" />
+                                <Setter Property="pu:ShadowHelper.BlurRadius"
+                                        Value="18" />
+                                <Setter Property="pu:ShadowHelper.Opacity"
+                                        Value="0.65" />
                             </Style>
                         </pu:ToastSettings.LabelStyle>
-
+                        <pu:ToastSettings.ContentTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ToastIcon"
+                                               Visibility="Collapsed"
+                                               FontFamily="{StaticResource RemixIcon}"
+                                               FontSize="18"
+                                               FontWeight="Normal"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Message}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Icon}"
+                                                 Value="{x:Static pu:MessageBoxIcon.Success}">
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Visibility"
+                                                Value="Visible" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Text"
+                                                Value="&#xEB80;" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Foreground"
+                                                Value="#FF52A832" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Icon}"
+                                                 Value="{x:Static pu:MessageBoxIcon.Info}">
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Visibility"
+                                                Value="Visible" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Text"
+                                                Value="&#xEE58;" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Foreground"
+                                                Value="{DynamicResource DARKPrimary}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Icon}"
+                                                 Value="{x:Static pu:MessageBoxIcon.Warning}">
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Visibility"
+                                                Value="Visible" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Text"
+                                                Value="&#xECA0;" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Foreground"
+                                                Value="#FFE6A200" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Icon}"
+                                                 Value="{x:Static pu:MessageBoxIcon.Error}">
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Visibility"
+                                                Value="Visible" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Text"
+                                                Value="&#xEB96;" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Foreground"
+                                                Value="{DynamicResource DangerBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Icon}"
+                                                 Value="{x:Static pu:MessageBoxIcon.Question}">
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Visibility"
+                                                Value="Visible" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Text"
+                                                Value="&#xF044;" />
+                                        <Setter TargetName="ToastIcon"
+                                                Property="Foreground"
+                                                Value="{DynamicResource DARKPrimary}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </pu:ToastSettings.ContentTemplate>
                     </pu:ToastSettings>
                 </ResourceDictionary>
                 <ResourceDictionary Source="/VPet-Simulator.Windows.Interface;component/ResourceStyle.xaml" />

@@ -302,8 +302,12 @@ namespace VPet_Simulator.Windows
             if (mw.winInventory is { IsVisible: true })
                 mw.winInventory.UpdateList();
 
-            mw.Main.LabelDisplayShow("购买物品已放入背包".Translate() + $"\n{item.TranslateName} x{bought}", 3000);
             FinishPurchase(bought == buyTimes);
+            if (IsVisible)
+                Toast(message: "购买物品已放入背包".Translate() + $": {item.TranslateName} x{bought}",
+                    icon: MessageBoxIcon.Success, durationMs: 2500);
+            else
+                mw.Main.LabelDisplayShow("购买物品已放入背包".Translate() + $"\n{item.TranslateName} x{bought}", 3000);
         }
 
         private void BtnSearch_Click(object sender, RoutedEventArgs e)

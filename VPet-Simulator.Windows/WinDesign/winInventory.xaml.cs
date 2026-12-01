@@ -721,7 +721,7 @@ namespace VPet_Simulator.Windows
                 item.Consume(mw, sellCount);
                 mw.GameSavesData.GameSave.Money += proceeds;
                 Toast(message: "出售 {0} x{1} 成功，获得 $ {2:f2}".Translate(item.TranslateName, sellCount, proceeds),
-                    icon: MessageBoxIcon.Success);
+                    icon: MessageBoxIcon.Success, durationMs: 2500);
             }
             HideDetail();
             UpdateList();
