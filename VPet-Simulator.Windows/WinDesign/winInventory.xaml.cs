@@ -34,6 +34,7 @@ namespace VPet_Simulator.Windows
         private Predicate<Item>? selectionFilter;
         private readonly bool? selectionMode;
         private bool allowSaveSettings;
+        private bool _watchBetterBuy;
         private Grid? _singleSelectedCell;
         public Dictionary<Item, int> SelectedItems { get; } = new();
 
@@ -125,6 +126,28 @@ namespace VPet_Simulator.Windows
             SelectionBar.Visibility = Visibility.Visible;
             SelectionCountPanel.Visibility = multiple.Value ? Visibility.Visible : Visibility.Collapsed;
             ConfirmSelection.Visibility = multiple.Value ? Visibility.Visible : Visibility.Collapsed;
+            if (category == null || Item.GetMainType(category) == "Food")
+                BtnBetterBuy.Visibility = Visibility.Visible;
+        }
+
+        private void BtnBetterBuy_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_watchBetterBuy)
+            {
+                _watchBetterBuy = true;
+                Activated += (_, _) => { if (IsLoaded) UpdateList(); };
+            }
+            var foodType = GetSelectedCategory() switch
+            {
+                "Food_Meal" => Food.FoodType.Meal,
+                "Food_Snack" => Food.FoodType.Snack,
+                "Food_Drink" => Food.FoodType.Drink,
+                "Food_Functional" => Food.FoodType.Functional,
+                "Food_Drug" => Food.FoodType.Drug,
+                "Food_Gift" => Food.FoodType.Gift,
+                _ => Food.FoodType.Food,
+            };
+            mw.ShowBetterBuy(foodType);
         }
 
         private void SelectionCellRoot_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

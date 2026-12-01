@@ -324,6 +324,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="CategoryLabel" Text="{ll:Str 物品分类}" Style="{StaticResource SectionTitleTextStyle}" Margin="5,6,10,6"
                     VerticalAlignment="Center" />
@@ -339,6 +340,10 @@
                     <ListBoxItem Content="{ll:Str 全部}" />
                 </ListBox>
             </ScrollViewer>
+            <Button x:Name="BtnBetterBuy" Grid.Column="2" Margin="8,0,0,0" Padding="10,6" VerticalAlignment="Center"
+                    Cursor="Hand" pu:ButtonHelper.Icon="&#xF11A;" Style="{DynamicResource ThemedButtonStyle}"
+                    Content="{ll:Str 更好买购买}" ToolTip="{ll:Str 前往更好买购买物品}"
+                    Visibility="Collapsed" Click="BtnBetterBuy_Click" />
         </Grid>
 
         <!-- 子分类 Tab -->

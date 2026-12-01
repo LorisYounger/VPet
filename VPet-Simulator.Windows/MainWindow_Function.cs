@@ -27,6 +27,8 @@ public partial class MainWindow : IMainWindow
 {
     public Dictionary<Item, int>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null)
     {
+        if (winBetterBuy is { IsVisible: true })
+            winBetterBuy.TryClose();
         var picker = new winInventory(this, category, multiple, filter) { Owner = owner };
         return picker.ShowDialog() == true ? picker.SelectedItems : null;
     }

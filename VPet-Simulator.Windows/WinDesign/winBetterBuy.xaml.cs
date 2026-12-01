@@ -87,6 +87,7 @@ namespace VPet_Simulator.Windows
             }
 
             Show();
+            Activate();
         }
         public void OrderItemSource(Food.FoodType type, int sortrule, bool sortasc, string? searchtext = null)
         {
