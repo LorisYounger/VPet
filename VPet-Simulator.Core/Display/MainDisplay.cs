@@ -63,6 +63,10 @@ namespace VPet_Simulator.Core
         /// </summary>
         public string? TravelItem { get; set; }
         /// <summary>
+        /// 当前所在小屋房间名称（供 Steam Rich Presence 展示）
+        /// </summary>
+        public string? RoomName { get; set; }
+        /// <summary>
         /// 尝试触发移动
         /// </summary>
         public Func<bool> DisplayMove { get; set; }
