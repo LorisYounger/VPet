@@ -209,6 +209,7 @@ namespace VPet_Simulator.Windows
                 btn_fixdata.Visibility = Visibility.Collapsed;
             }
             //CGPT
+            cbTalkSendShortcut.SelectedValue = (ModifierKeys)mw.Set["CGPT"].GetInt("sendmodifier", (int)ModifierKeys.Control);
             if (mw.TalkAPI.Count > 0)
             {
                 foreach (var v in mw.TalkAPI)
@@ -1970,6 +1971,12 @@ namespace VPet_Simulator.Windows
                 mw.HashCheck = true;
                 MessageBoxX.Show("重置成功".Translate());
             }
+        }
+
+        private void cbTalkSendShortcut_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (AllowChange && cbTalkSendShortcut.SelectedValue is ModifierKeys modifiers)
+                mw.Set["CGPT"].SetInt("sendmodifier", (int)modifiers);
         }
 
         private void cbChatAPISelect_SelectionChanged(object sender, SelectionChangedEventArgs e)
