@@ -45,9 +45,9 @@
                                 <Setter Property="FontWeight"
                                         Value="SemiBold" />
                                 <Setter Property="Background"
-                                        Value="{DynamicResource DARKPrimaryText}" />
+                                        Value="{DynamicResource PrimaryTrans}" />
                                 <Setter Property="Foreground"
-                                        Value="{DynamicResource DARKPrimaryDark}" />
+                                        Value="{DynamicResource PrimaryText}" />
                                 <Setter Property="BorderBrush"
                                         Value="{DynamicResource DARKPrimary}" />
                                 <Setter Property="BorderThickness"

@@ -97,7 +97,7 @@ namespace VPet_Simulator.Windows
                 switch (type)
                 {
                     case Food.FoodType.Food:
-                        foods = mw.Foods;
+                        foods = new List<Food>(mw.Foods);
                         break;
                     case Food.FoodType.Star:
                         //List<Food> lf = new List<Food>();
