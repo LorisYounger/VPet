@@ -1,6 +1,7 @@
 ﻿using LinePutScript.Converter;
 using LinePutScript.Localization.WPF;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -66,6 +67,10 @@ namespace VPet_Simulator.Core
         /// 当前所在小屋房间名称（供 Steam Rich Presence 展示）
         /// </summary>
         public string? RoomName { get; set; }
+        /// <summary>
+        /// 当前手动锚定的自定义状态/场景标签（不区分大小写，供 ClickText 与 MOD 匹配）
+        /// </summary>
+        public HashSet<string> StateTags { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>
         /// 尝试触发移动
         /// </summary>

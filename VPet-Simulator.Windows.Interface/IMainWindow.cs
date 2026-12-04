@@ -118,6 +118,15 @@ namespace VPet_Simulator.Windows.Interface
         /// <returns>说话内容</returns>
         ClickText? GetClickText();
         /// <summary>
+        /// 按用途分组获取符合当前状态的说话文本
+        /// </summary>
+        /// <param name="group">用途: null 表示默认点击池；"*" 表示任意分组；</param>
+        ClickText? GetClickText(string? group);
+        /// <summary>
+        /// 说出指定的 ClickText 并结算其数值与统计效果
+        /// </summary>
+        void SayClickText(ClickText text, bool useTalkBox = false);
+        /// <summary>
         /// 所有照片
         /// </summary>
         List<Photo> Photos { get; }

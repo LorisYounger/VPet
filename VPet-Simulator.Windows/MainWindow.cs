@@ -119,7 +119,12 @@ namespace VPet_Simulator.Windows
         /// 获得自动点击的文本
         /// </summary>
         /// <returns>说话内容</returns>
-        public ClickText? GetClickText()
+        public ClickText? GetClickText() => GetClickText(null);
+
+        /// <summary>
+        /// 按用途分组获取符合当前状态的说话文本
+        /// </summary>
+        public ClickText? GetClickText(string? group)
         {
             ClickText.DayTime dt;
             var now = DateTime.Now.Hour;
@@ -149,10 +154,44 @@ namespace VPet_Simulator.Windows
                     mt = ClickText.ModeType.Ill;
                     break;
             }
-            var list = ClickTexts.FindAll(x => x.DaiTime.HasFlag(dt) && x.Mode.HasFlag(mt) && x.CheckState(Main));
+            var list = ClickTexts.FindAll(x => x.MatchGroup(group) && x.DaiTime.HasFlag(dt) && x.Mode.HasFlag(mt) && x.CheckState(Main));
             if (list.Count == 0)
                 return null;
             return list[Function.Rnd.Next(list.Count)];
+        }
+
+        /// <summary>
+        /// 说出指定的 ClickText 并结算其数值与统计效果
+        /// </summary>
+        public void SayClickText(ClickText rt, bool useTalkBox = false)
+        {
+            if (rt.Exp != 0)
+            {
+                if (rt.Exp > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_exp_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_exp_d"]++;
+            }
+            if (rt.Likability != 0)
+            {
+                if (rt.Likability > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_like_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_like_d"]++;
+            }
+            if (rt.Money != 0)
+            {
+                if (rt.Money > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_money_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_money_d"]++;
+            }
+            Main.Core.Save!.EatFood(rt);
+            Main.Core.Save!.Money += rt.Money;
+            var clickText = rt.TranslateTextConvert(Main);
+            var clickDesc = rt.FoodToDescription();
+            if (!useTalkBox || TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
+                Main.SayRnd(clickText, desc: clickDesc);
         }
         private Image? hashcheckimg;
         private BuffViewer? buffViewer;
@@ -2187,7 +2226,8 @@ namespace VPet_Simulator.Windows
                   }
                   //每日礼盒
                   everydaygift();
-
+                  //旅行桌宠动画
+                  travelshow();
 
 
                   Main.TimeHandle += Handle_Music;
@@ -2245,38 +2285,7 @@ namespace VPet_Simulator.Windows
                           lastclicktime = DateTime.Now.Ticks;
                           var rt = GetClickText();
                           if (rt != null)
-                          {
-                              //聊天效果
-                              if (rt.Exp != 0)
-                              {
-                                  if (rt.Exp > 0)
-                                  {
-                                      GameSavesData.Statistics[(gint)"stat_say_exp_p"]++;
-                                  }
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_exp_d"]++;
-                              }
-                              if (rt.Likability != 0)
-                              {
-                                  if (rt.Likability > 0)
-                                      GameSavesData.Statistics[(gint)"stat_say_like_p"]++;
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_like_d"]++;
-                              }
-                              if (rt.Money != 0)
-                              {
-                                  if (rt.Money > 0)
-                                      GameSavesData.Statistics[(gint)"stat_say_money_p"]++;
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_money_d"]++;
-                              }
-                              Main.Core.Save!.EatFood(rt);
-                              Main.Core.Save!.Money += rt.Money;
-                              var clickText = rt.TranslateTextConvert(Main);
-                              var clickDesc = rt.FoodToDescription();
-                              if (TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
-                                  Main.SayRnd(clickText, desc: clickDesc);
-                          }
+                              SayClickText(rt, useTalkBox: true);
                       }
                   };
                   Main.PlayVoiceVolume = Set.VoiceVolume;
@@ -2690,7 +2699,7 @@ namespace VPet_Simulator.Windows
                       }
                   };
                   Event_NewDay += everydaygift;
-
+                  Event_NewDay += travelshow;
                   //生日蛋糕的特殊功能
                   Event_TakeItem += MainWindow_Event_TakeItem;
                   //添加购买事件
@@ -2879,6 +2888,18 @@ namespace VPet_Simulator.Windows
                     Main.Display("like520", AnimatType.Single, Main.DisplayNomal);
                 });
             }
+        }
+        /// <summary>
+        /// 旅行桌宠每天只显示一次的想要旅行内容
+        /// </summary>
+        private void travelshow()
+        {
+            if (Set["dailydata"][(gint)"travel"] == DateTime.Now.DayOfYear)
+            {
+                return;
+            }
+            Set["dailydata"][(gint)"travel"] = DateTime.Now.DayOfYear;
+            
         }
 
         private static (long, long, DirectoryInfo) GetWorkshopModPath(ISub workshop)
