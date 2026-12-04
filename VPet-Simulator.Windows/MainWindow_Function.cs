@@ -842,7 +842,7 @@ public partial class MainWindow : IMainWindow
     /// <summary>
     /// 获取当前 Steam 会话的十六进制 Web API 票证；失败或非 Steam 用户返回空字符串
     /// </summary>
-    public async Task<string> GenerateAuthKey()
+    public async Task<string> GenerateAuthKey(bool forceRefresh = false)
     {
         if (!IsSteamUser)
             return string.Empty;
@@ -850,6 +850,11 @@ public partial class MainWindow : IMainWindow
         await authKeyLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (forceRefresh && authKeyTicket != null)
+            {
+                authKeyTicket.Dispose();
+                authKeyTicket = null;
+            }
             // 保留句柄，避免生成后立即 Dispose 导致服务端收到已取消的票证。
             if (authKeyTicket == null || authKeyTicket.Handle == 0)
                 authKeyTicket = await SteamUser.GetAuthTicketForWebApiAsync("VPet").ConfigureAwait(false);

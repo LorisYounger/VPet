@@ -41,6 +41,10 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         public uint SteamAuthorID { get; }
         /// <summary>
+        /// 当前 Steam AppId（正式版 1920960，Demo 2293870，未连接 Steam 为 0）
+        /// </summary>
+        public uint SteamAppId { get; }
+        /// <summary>
         /// 游戏设置
         /// </summary>
         ISetting Set { get; }
@@ -277,8 +281,9 @@ namespace VPet_Simulator.Windows.Interface
         /// <summary>
         /// 获取当前 Steam 会话的十六进制 Web API 票证(仅用于LB相关服务验证)
         /// </summary>
+        /// <param name="forceRefresh">为 true 时释放并重新申请票证</param>
         /// <returns>Web API 票证；失败或非 Steam 用户返回空字符串。</returns>
-        Task<string> GenerateAuthKey();
+        Task<string> GenerateAuthKey(bool forceRefresh = false);
 
         /// <summary>
         /// 呼叫事件 Event_TakeItemHandle

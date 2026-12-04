@@ -21,7 +21,7 @@ public partial class MainWindow
     /// <summary>
     /// 版本号
     /// </summary>
-    public int version { get; } = 11081;
+    public int version { get; } = 11082;
     /// <summary>
     /// 版本号
     /// </summary>
@@ -34,6 +34,10 @@ public partial class MainWindow
     /// SteamIDAccountId
     /// </summary>
     public uint SteamAuthorID => IsSteamUser ? SteamClient.SteamId.AccountId : 0;
+    /// <summary>
+    /// 当前 Steam AppId（正式版 1920960，Demo 2293870，未连接 Steam 为 0）
+    /// </summary>
+    public uint SteamAppId => IsSteamUser ? SteamClient.AppId.Value : 0;
     public List<LowText> LowFoodText { get; set; } = new List<LowText>();
 
     public List<LowText> LowDrinkText { get; set; } = new List<LowText>();
