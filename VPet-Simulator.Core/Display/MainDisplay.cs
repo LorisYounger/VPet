@@ -276,7 +276,7 @@ namespace VPet_Simulator.Core
             }
         }
 
-        int looptimes;
+        public int looptimes;
         /// <summary>
         /// 显示待机情况 (只有符合条件的才会显示)
         /// </summary>
@@ -329,7 +329,20 @@ namespace VPet_Simulator.Core
             else
                 Display(graphname, AnimatType.B_Loop, DisplayBLoopingToNomal(loopLength));
         }
-
+        /// <summary>
+        /// 显示B循环+C循环+ToNomal
+        /// </summary>
+        public Action<string?> DisplayBLooping(int looplength, Action<string?>? EndAction) => (gn) => DisplayBLooping(gn, looplength, EndAction);
+        /// <summary>
+        /// 显示B循环+C循环+ToNomal
+        /// </summary>
+        public void DisplayBLooping(string? graphname, int loopLength, Action<string?>? EndAction)
+        {
+            if (Function.Rnd.Next(++looptimes) > loopLength)
+                EndAction?.Invoke(graphname);
+            else
+                Display(graphname, AnimatType.B_Loop, DisplayBLooping(loopLength, EndAction));
+        }
 
         /// <summary>
         /// 显示睡觉情况

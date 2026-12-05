@@ -6,6 +6,7 @@ using NAudio.CoreAudioApi;
 using Panuon.WPF.UI;
 using Steamworks;
 using Steamworks.Data;
+using Steamworks.ServerList;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,6 +33,7 @@ using static VPet_Simulator.Core.GraphInfo;
 using static VPet_Simulator.Windows.Interface.Food;
 using static VPet_Simulator.Windows.Interface.Photo.UnlockCondition;
 using Application = System.Windows.Application;
+using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using ContextMenu = System.Windows.Forms.ContextMenuStrip;
 using Image = System.Windows.Controls.Image;
@@ -165,6 +167,15 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void SayClickText(ClickText rt, bool useTalkBox = false)
         {
+            ApplyClickTextEffects(rt);
+            var clickText = rt.TranslateTextConvert(Main);
+            var clickDesc = rt.FoodToDescription();
+            if (!useTalkBox || TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
+                Main.SayRnd(clickText, desc: clickDesc);
+        }
+
+        private void ApplyClickTextEffects(ClickText rt)
+        {
             if (rt.Exp != 0)
             {
                 if (rt.Exp > 0)
@@ -188,10 +199,6 @@ namespace VPet_Simulator.Windows
             }
             Main.Core.Save!.EatFood(rt);
             Main.Core.Save!.Money += rt.Money;
-            var clickText = rt.TranslateTextConvert(Main);
-            var clickDesc = rt.FoodToDescription();
-            if (!useTalkBox || TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
-                Main.SayRnd(clickText, desc: clickDesc);
         }
         private Image? hashcheckimg;
         private BuffViewer? buffViewer;
@@ -2227,7 +2234,7 @@ namespace VPet_Simulator.Windows
                   //每日礼盒
                   everydaygift();
                   //旅行桌宠动画
-                  travelshow();
+                  _ = TravelShowAsync(DateTime.Now.Hour > 22 ? 360000 : 3600000);
 
 
                   Main.TimeHandle += Handle_Music;
@@ -2699,7 +2706,7 @@ namespace VPet_Simulator.Windows
                       }
                   };
                   Event_NewDay += everydaygift;
-                  Event_NewDay += travelshow;
+                  Event_NewDay += () => _ = TravelShowAsync(86400000);
                   //生日蛋糕的特殊功能
                   Event_TakeItem += MainWindow_Event_TakeItem;
                   //添加购买事件
@@ -2812,6 +2819,10 @@ namespace VPet_Simulator.Windows
                       Event_NewDay += like520;
                       like520();
                   }
+                  if (IsSteamUser && SteamApps.IsSubscribedToApp(2607340) && Photos.Find(x => x.Name == "旅行启程") is { IsUnlock: false } travelDlcPhoto)
+                  {
+                      travelDlcPhoto.Unlock(this);
+                  }
                   if (Set.DeBug)
                       ActivityLogs.CollectionChanged += ActivityLogs_WriteFile;
               });
@@ -2890,16 +2901,52 @@ namespace VPet_Simulator.Windows
             }
         }
         /// <summary>
-        /// 旅行桌宠每天只显示一次的想要旅行内容
+        /// 旅行桌宠想要旅行内容
         /// </summary>
-        private void travelshow()
+        private async Task TravelShowAsync(int maxDelayMilliseconds)
         {
-            if (Set["dailydata"][(gint)"travel"] == DateTime.Now.DayOfYear)
+            await Task.Delay(Function.Rnd.Next(10000, maxDelayMilliseconds)).ConfigureAwait(false);
+            while (CloseConfirm && !Main.IsIdel)
+            {
+                await Task.Delay(Function.Rnd.Next(5000, 60000)).ConfigureAwait(false);
+            }
+            if (!CloseConfirm)
             {
                 return;
             }
-            Set["dailydata"][(gint)"travel"] = DateTime.Now.DayOfYear;
-            
+            var rt = GetClickText("wanttravel");
+            if (rt == null)
+            {
+                return;
+            }
+            Main.looptimes = 0;
+            //开始播放动画
+            Main.Display("wanttravel", AnimatType.A_Start, Main.DisplayBLooping(5, (_) =>
+            {
+                ApplyClickTextEffects(rt);
+                var text = rt.TranslateTextConvert(Main);
+                if ((IsSteamUser && !SteamApps.IsSubscribedToApp(2607340)) || (!IsSteamUser && CoreMODs.Find(x => x.Name == "TravelPet") == null))
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        Button btn = new Button();
+                        btn.Content = "购买车票".Translate();
+                        btn.ToolTip = "前往购买 旅行桌宠DLC".Translate();
+                        btn.Margin = new Thickness(10, 2, 10, 0);
+                        btn.Style = FindResource("ThemedButtonStyle") as Style;
+                        btn.Click += (_, _) => ExtensionFunction.StartURL("https://store.steampowered.com/app/2607340/VPet_Travel_Pet/");
+                        Main.Say(text, btn, "travelsay", true);
+                    });
+                }
+                else
+                {
+                    Main.Say(text, "travelsay", true, desc: rt.FoodToDescription());
+                }
+                //动画播放完毕后解锁图片
+                var photo = Photos.Find(x => x.Name == "现在是,幻想时间");
+                if (photo != null && !photo.IsUnlock)
+                    photo.Unlock(this);
+            }));
         }
 
         private static (long, long, DirectoryInfo) GetWorkshopModPath(ISub workshop)

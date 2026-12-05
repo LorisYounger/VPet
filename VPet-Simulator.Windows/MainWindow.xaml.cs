@@ -439,22 +439,25 @@ namespace VPet_Simulator.Windows
             if (!friend.IsPlayingThisGame)
             {
                 ActivityLogs.Add(new ActivityLog("stream_invite_other", friend.Name));
-                var tb = new TextBlock() { Text = "SID:" + friend.Id.Value, FontSize = 18, ToolTip = "SID:" + friend.Id.Value };
-                Button btn = new Button();
-                btn.Content = "屏蔽该用户".Translate();
-                btn.Style = FindResource("ThemedButtonStyle") as Style;
-                btn.FontSize = 18;
-                btn.Padding = new Thickness(2, 0, 2, 0);
-                btn.Margin = new Thickness(3, 0, 0, 0);
-                btn.Click += (_, _) =>
+                Dispatcher.Invoke(() =>
                 {
-                    Set["banuser"][(gbol)friend.Id.Value.ToString()] = true;
-                    Main.MsgBar?.ForceClose();
-                };
-                var stackpanal = new StackPanel() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-                stackpanal.Children.Add(tb);
-                stackpanal.Children.Add(btn);
-                Main.Say("你的好友{0}邀请你玩游戏,快去回应ta吧".Translate(friend.Name), msgcontent: stackpanal);
+                    var tb = new TextBlock() { Text = "SID:" + friend.Id.Value, FontSize = 18, ToolTip = "SID:" + friend.Id.Value };
+                    Button btn = new Button();
+                    btn.Content = "屏蔽该用户".Translate();
+                    btn.Style = FindResource("ThemedButtonStyle") as Style;
+                    btn.FontSize = 18;
+                    btn.Padding = new Thickness(2, 0, 2, 0);
+                    btn.Margin = new Thickness(3, 0, 0, 0);
+                    btn.Click += (_, _) =>
+                    {
+                        Set["banuser"][(gbol)friend.Id.Value.ToString()] = true;
+                        Main.MsgBar?.ForceClose();
+                    };
+                    var stackpanal = new StackPanel() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                    stackpanal.Children.Add(tb);
+                    stackpanal.Children.Add(btn);
+                    Main.Say("你的好友{0}邀请你玩游戏,快去回应ta吧".Translate(friend.Name), msgcontent: stackpanal);
+                });               
                 return;
             }
 

@@ -145,7 +145,8 @@ namespace VPet_Simulator.Core
                 }
                 ShowTimer.Stop();
                 EndTimer.Start();
-                if ((m.DisplayType.Name == graphName || m.DisplayType.Type == GraphInfo.GraphType.Say) && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
+                if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
+                    && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
                     m.DisplayCEndtoNomal(m.DisplayType.Name);
             }
         }
@@ -319,7 +320,8 @@ namespace VPet_Simulator.Core
 
                 timeleft = Function.ComCheck(fullText) * 5 + 10;
                 EndTimer.Start();
-                if ((m.DisplayType.Name == graphName || m.DisplayType.Type == GraphInfo.GraphType.Say) && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
+                if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
+                    && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
                     m.DisplayCEndtoNomal(m.DisplayType.Name);
 
             });
@@ -350,7 +352,8 @@ namespace VPet_Simulator.Core
             EndTimer.Stop(); ShowTimer.Stop(); CloseTimer.Close();
             this.Visibility = Visibility.Collapsed;
             MessageBoxContent.Children.Clear();
-            if ((m.DisplayType.Name == graphName || m.DisplayType.Type == GraphInfo.GraphType.Say) && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
+            if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
+                && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
                 m.DisplayCEndtoNomal(m.DisplayType.Name);
             EndAction?.Invoke();
         }

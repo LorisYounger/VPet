@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:VPet_Simulator.Windows" mc:Ignorable="d"
         xmlns:ll="clr-namespace:LinePutScript.Localization.WPF;assembly=LinePutScript.Localization.WPF"
         Title="{ll:Str 物品栏}" Icon="/VPet-Simulator.Windows;component/Res/Inventory.png" Height="{ll:Dbe BetterBuyHeight_550, DefValue=550}"
-        Width="{ll:Dbe BetterBuyWidth_800, DefValue=800}" MinWidth="450" MinHeight="350" FontSize="14" WindowStartupLocation="CenterScreen"
+        Width="{ll:Dbe InventoryWidth_800, DefValue=800}" MinWidth="450" MinHeight="350" FontSize="14" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PrimaryLighter}" pu:WindowXCaption.Height="45" Topmost="True"
         SizeChanged="WindowX_SizeChanged"
         pu:WindowXCaption.Background="{DynamicResource DARKPrimary}" pu:WindowXCaption.Foreground="#FFFFFF"
