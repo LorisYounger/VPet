@@ -1,0 +1,10 @@
+<FontFamily xmlns="http://schemas.microsoft.com/winfx/2006/xaml/composite-font"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <FontFamily.FamilyNames>
+        <sys:String x:Key="en-us">OPPOSans R</sys:String>
+    </FontFamily.FamilyNames>
+    <FontFamily.FamilyMaps>
+        <FontFamilyMap Target="./#OPPO Sans 4.0" />
+    </FontFamily.FamilyMaps>
+</FontFamily>
