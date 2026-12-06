@@ -609,7 +609,7 @@ namespace VPet_Simulator.Windows
 
         public void SetTopMost(bool topMost)
         {
-            TopMost = true;
+            TopMost = topMost;
             mw.Topmost = topMost;
         }
 

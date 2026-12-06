@@ -585,12 +585,7 @@ namespace VPet_Simulator.Core
                 petgridcrlf = true;
                 if (PetGrid2Tag is IGraph ig)
                     ig.Stop(true);
-                Dispatcher.Invoke(() =>
-                {
-                    PetGrid.Visibility = Visibility.Visible;
-                    PetGrid2.Visibility = Visibility.Hidden;
-                });
-                graph.Run(PetGrid, EndAction);//(x) => PetGrid.Child = x
+                ShowExistingGraph(graph, PetGrid, PetGrid2, EndAction);
                 return;
             }
             else if (graph.Equals(PetGrid2Tag))
@@ -598,12 +593,7 @@ namespace VPet_Simulator.Core
                 petgridcrlf = false;
                 if (PetGridTag is IGraph ig)
                     ig.Stop(true);
-                Dispatcher.Invoke(() =>
-                {
-                    PetGrid2.Visibility = Visibility.Visible;
-                    PetGrid.Visibility = Visibility.Hidden;
-                });
-                graph.Run(PetGrid2, EndAction);
+                ShowExistingGraph(graph, PetGrid2, PetGrid, EndAction);
                 return;
             }
 
@@ -613,9 +603,8 @@ namespace VPet_Simulator.Core
                 (PetGridTag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                     PetGrid2.Visibility = Visibility.Visible;
-                    //PetGrid2.Tag = graph;
                 });
             }
             else
@@ -624,14 +613,30 @@ namespace VPet_Simulator.Core
                 (PetGrid2Tag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                     PetGrid.Visibility = Visibility.Visible;
-                    //PetGrid.Tag = graph;
                 });
             }
             petgridcrlf = !petgridcrlf;
             Task.Run(GC.Collect);
         }
+
+        private void ShowExistingGraph(IGraph graph, Decorator current, Decorator previous, Action? endAction)
+        {
+            bool prepareFirstFrame = graph is (PNGAnimation or APNGAnimation) && graph.IsReady;
+            if (prepareFirstFrame)
+                graph.Run(current, endAction);
+
+            Dispatcher.Invoke(() =>
+            {
+                current.Visibility = Visibility.Visible;
+                HidePetLayer(previous);
+            });
+
+            if (!prepareFirstFrame)
+                graph.Run(current, endAction);
+        }
+
         /// <summary>
         /// 查找可用与显示的Border (自动多层切换)
         /// </summary>
@@ -649,7 +654,7 @@ namespace VPet_Simulator.Core
                 Dispatcher.Invoke(() =>
                 {
                     PetGrid.Visibility = Visibility.Visible;
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                 });
                 return PetGrid;
             }
@@ -660,7 +665,7 @@ namespace VPet_Simulator.Core
                 Dispatcher.Invoke(() =>
                 {
                     PetGrid2.Visibility = Visibility.Visible;
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                 });
                 return PetGrid2;
             }
@@ -670,9 +675,8 @@ namespace VPet_Simulator.Core
                 (PetGridTag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                     PetGrid2.Visibility = Visibility.Visible;
-                    //PetGrid2.Tag = graph;
                 });
                 petgridcrlf = !petgridcrlf;
                 Task.Run(GC.Collect);
@@ -683,15 +687,25 @@ namespace VPet_Simulator.Core
                 (PetGrid2Tag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                     PetGrid.Visibility = Visibility.Visible;
-                    //PetGrid.Tag = graph;
                 });
                 petgridcrlf = !petgridcrlf;
                 Task.Run(GC.Collect);
                 return PetGrid;
             }
 
+        }
+
+        private static void HidePetLayer(Decorator layer)
+        {
+            layer.Visibility = Visibility.Hidden;
+            if (layer.Tag is not IGraph graph || graph is not (PNGAnimation or APNGAnimation))
+                return;
+
+            if (layer.Child is Image image)
+                image.Source = null;
+            graph.CleanupIdleCache(long.MaxValue);
         }
 
 
