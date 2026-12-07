@@ -581,6 +581,7 @@ namespace VPet_Simulator.Windows
         }
         public void ShowWorkMenu(Work.WorkType type)
         {
+            Main.ToolBar!.Visibility = Visibility.Collapsed;
             if (winWorkMenu == null)
             {
                 winWorkMenu = new winWorkMenu(this, type);
@@ -2062,15 +2063,26 @@ namespace VPet_Simulator.Windows
                           menu.Visibility = Visibility.Collapsed;
                           return;
                       }
-                      menu.MouseDoubleClick += (s, e) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(type);
-                      };
                       menu.Click += (s, e) =>
                       {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (!menu.HasItems) ShowWorkMenu(type);
+                          if (e.OriginalSource == menu) ShowWorkMenu(type);
+                      };
+                      // 有快捷项时，分类是子菜单标题，WPF 不触发 Click。
+                      menu.PreviewMouseLeftButtonDown += (s, e) =>
+                      {
+                          if (menu.HasItems && e.OriginalSource is Visual source && (source == menu || menu.IsAncestorOf(source)))
+                          {
+                              e.Handled = true;
+                              ShowWorkMenu(type);
+                          }
+                      };
+                      menu.PreviewKeyDown += (s, e) =>
+                      {
+                          if (menu.HasItems && menu.IsKeyboardFocused && e.Key == System.Windows.Input.Key.Enter)
+                          {
+                              e.Handled = true;
+                              ShowWorkMenu(type);
+                          }
                       };
                   }
                   BindWorkCategory(Main.ToolBar!.MenuWork, Work.WorkType.Work, ws.Count);
