@@ -74,7 +74,8 @@ namespace VPet_Simulator.Windows
                 return;//防止重复报错
             ErrorReport.Add(expt);
             if (expt.Contains("MainWindow.Close") || expt.Contains("System.Windows.Window.DragMove") ||
-                expt.Contains("winConsole"))
+                expt.Contains("winConsole") ||
+                (e is NullReferenceException && (expt.Contains("ItemAutomationPeer.GetAutomationIdCore") || expt.Contains("ItemAutomationPeer.GetNameCore"))))
                 return;
             else if ((!isFatality && MainWindow != null && ((MainWindow)MainWindow).GameSavesData?.GameSave != null &&
                 (((MainWindow)MainWindow).GameSavesData.GameSave.Money > int.MaxValue || ((MainWindow)MainWindow).GameSavesData.GameSave.Exp > int.MaxValue)

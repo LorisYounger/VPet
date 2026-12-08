@@ -39,6 +39,10 @@
 		     shadow-stack implementation is incompatible with the .NET 9+ apphost. -->
 		<CETCompat>false</CETCompat>
 	</PropertyGroup>
+	<ItemGroup>
+		<!-- 避免 WPF 普通 ItemsControl 的 ItemsControlWrapperAutomationPeer 在子项移除后通过 RecyclableWrapper 访问 ContentPresenter 空 AutomationPeer 抛出 NullReferenceException -->
+		<RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.ItemsControlDoesNotSupportAutomation" Value="true" />
+	</ItemGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
 		<PlatformTarget>x64</PlatformTarget>
 		<OutputPath>bin\x64\Debug\</OutputPath>
