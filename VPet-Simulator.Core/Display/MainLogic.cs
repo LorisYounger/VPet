@@ -91,12 +91,16 @@ namespace VPet_Simulator.Core
 
                 SayProcess.ForEach(a => a.Invoke(sayInfoWithStream));
 
+                void ShowMsg() => Dispatcher.Invoke(() => MsgBar?.Show(Core.Save!.Name, sayInfoWithStream));
+
                 if (sayInfoWithStream.Force || !string.IsNullOrWhiteSpace(sayInfoWithStream.GraphName) && DisplayType.Type == GraphType.Default)//这里不使用idle是因为idle包括学习等
-                    Display(sayInfoWithStream.GraphName, AnimatType.A_Start, () => DisplayBLoopingForce(sayInfoWithStream.GraphName!));
-                Dispatcher.Invoke(() =>
-                {
-                    MsgBar?.Show(Core.Save!.Name, sayInfoWithStream);
-                });
+                    Display(sayInfoWithStream.GraphName, AnimatType.A_Start, () =>
+                    {
+                        ShowMsg();
+                        DisplayBLoopingForce(sayInfoWithStream.GraphName!);
+                    });
+                else
+                    ShowMsg();
             });
         }
         /// <summary>
@@ -111,13 +115,18 @@ namespace VPet_Simulator.Core
 
                 SayProcess.ForEach(a => a.Invoke(sayinfo));
 
-                if (sayinfo.Force || !string.IsNullOrWhiteSpace(sayinfo.GraphName) && DisplayType.Type == GraphType.Default)//这里不使用idle是因为idle包括学习等
-                    Display(sayinfo.GraphName, AnimatType.A_Start, () => DisplayBLoopingForce(sayinfo.GraphName!));
-                Dispatcher.Invoke(() =>
-                {
+                void ShowMsg() => Dispatcher.Invoke(() =>
                     MsgBar?.Show(Core.Save!.Name, sayinfo.Text, sayinfo.GraphName, sayinfo.MsgContent ?? (string.IsNullOrWhiteSpace(sayinfo.Desc) ? null :
-                        new TextBlock() { Text = sayinfo.Desc, FontSize = 20, ToolTip = sayinfo.Desc, HorizontalAlignment = HorizontalAlignment.Right }));
-                });
+                        new TextBlock() { Text = sayinfo.Desc, FontSize = 20, ToolTip = sayinfo.Desc, HorizontalAlignment = HorizontalAlignment.Right })));
+
+                if (sayinfo.Force || !string.IsNullOrWhiteSpace(sayinfo.GraphName) && DisplayType.Type == GraphType.Default)//这里不使用idle是因为idle包括学习等
+                    Display(sayinfo.GraphName, AnimatType.A_Start, () =>
+                    {
+                        ShowMsg();
+                        DisplayBLoopingForce(sayinfo.GraphName!);
+                    });
+                else
+                    ShowMsg();
             });
         }
         /// <summary>
