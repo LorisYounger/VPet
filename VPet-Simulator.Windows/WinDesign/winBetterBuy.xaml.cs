@@ -299,6 +299,8 @@ namespace VPet_Simulator.Windows
             var boughtItem = item.Clone();
             boughtItem.Count = bought;
             mw.ItemsAdd(boughtItem);
+            if (mw.Set.EnableFunction)
+                mw.TakeItemHandle(item, bought, "betterbuy");
             if (mw.winInventory is { IsVisible: true })
                 mw.winInventory.UpdateList();
 

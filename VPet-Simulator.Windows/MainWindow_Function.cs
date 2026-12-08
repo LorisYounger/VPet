@@ -871,6 +871,10 @@ public partial class MainWindow : IMainWindow
             authKeyLock.Release();
         }
     }
+
+    public IReadOnlyList<ulong> GetSteamFriendIds() =>
+        IsSteamUser ? SteamFriends.GetFriends().Select(f => f.Id.Value).ToArray() : [];
+
     /// <summary>
     /// 添加物品到物品栏 (自动合并)
     /// </summary>

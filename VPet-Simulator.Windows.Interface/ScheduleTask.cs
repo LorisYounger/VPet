@@ -172,6 +172,11 @@ public class ScheduleTask : IDisposable
         }
     }
 
+    /// <summary>
+    /// 套餐签约或自动续签扣款成功后触发（传入类型与本次实付金额）。
+    /// </summary>
+    public event Action<WorkType, double>? PackageSigned;
+
     public bool AutoRenew()
     {
         bool isrenew = false;
@@ -186,6 +191,7 @@ public class ScheduleTask : IDisposable
                 {
                     PackageWork = np;
                     mw.GameSavesData.GameSave.Money -= np.Price;
+                    PackageSigned?.Invoke(WorkType.Work, np.Price);
                     isrenew = true;
                 }
             }
@@ -201,6 +207,7 @@ public class ScheduleTask : IDisposable
                 {
                     PackageStudy = np;
                     mw.GameSavesData.GameSave.Money -= np.Price;
+                    PackageSigned?.Invoke(WorkType.Study, np.Price);
                     isrenew = true;
                 }
             }
@@ -230,6 +237,7 @@ public class ScheduleTask : IDisposable
             PackageWork = package;
         else
             PackageStudy = package;
+        PackageSigned?.Invoke(template.WorkType, Math.Max(0, package.Price - refund));
         return true;
     }
 
