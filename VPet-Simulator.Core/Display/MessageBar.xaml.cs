@@ -157,10 +157,8 @@ namespace VPet_Simulator.Core
                 if (Volatile.Read(ref showVersion) != version)
                     return;
                 ShowTimer.Stop();
+                endAnimTicks = 8;
                 EndTimer.Start();
-                if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
-                    && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
-                    m.DisplayCEndtoNomal(m.DisplayType.Name);
             }
         }
         /// <summary>
@@ -170,6 +168,12 @@ namespace VPet_Simulator.Core
         private void EndTimer_Elapsed(object? sender, ElapsedEventArgs e)
         {
             int version = Volatile.Read(ref showVersion);
+            if (endAnimTicks > 0 && --endAnimTicks == 0)
+            {
+                if (Volatile.Read(ref showVersion) != version)
+                    return;
+                EndSayAnimation();
+            }
             if (--timeleft <= 0)
             {
                 if (Volatile.Read(ref showVersion) != version)
@@ -179,10 +183,18 @@ namespace VPet_Simulator.Core
             }
         }
 
+        private void EndSayAnimation()
+        {
+            if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
+                && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
+                m.DisplayCEndtoNomal(m.DisplayType.Name);
+        }
+
         public Timer EndTimer = new Timer() { Interval = 200 };
         public Timer ShowTimer = new Timer() { Interval = 150 };
         public Timer CloseTimer = new Timer() { Interval = 50 };
         int timeleft;
+        int endAnimTicks;
         string? graphName;
         /// <summary>
         /// 显示消息
@@ -193,6 +205,7 @@ namespace VPet_Simulator.Core
         {
             Interlocked.Increment(ref showVersion);
             ShowTimer.Stop(); EndTimer.Stop(); CloseTimer.Stop();
+            endAnimTicks = 0;
             if (m.UIGrid.Children.IndexOf(this) != m.UIGrid.Children.Count - 1)
             {
                 Panel.SetZIndex(this, m.UIGrid.Children.Count - 1);
@@ -222,6 +235,7 @@ namespace VPet_Simulator.Core
             ShowTimer.Stop();
             EndTimer.Stop();
             CloseTimer.Stop();
+            endAnimTicks = 0;
             if (m.UIGrid.Children.IndexOf(this) != m.UIGrid.Children.Count - 1)
             {
                 Panel.SetZIndex(this, m.UIGrid.Children.Count - 1);
@@ -331,6 +345,11 @@ namespace VPet_Simulator.Core
                         });
                     }
                 }
+                int waitMs;
+                lock (nextshowLock)
+                    waitMs = (int)(nextshow - DateTime.Now).TotalMilliseconds;
+                if (waitMs > 0)
+                    Thread.Sleep(waitMs);
                 if (Volatile.Read(ref showVersion) != version)
                     return;
                 if (oldsaystream?.CurrentText.ToString() == fullText)
@@ -341,10 +360,8 @@ namespace VPet_Simulator.Core
                 }
 
                 timeleft = Function.ComCheck(fullText) * 5 + 10;
+                endAnimTicks = 8;
                 EndTimer.Start();
-                if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
-                    && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
-                    m.DisplayCEndtoNomal(m.DisplayType.Name);
 
             });
         }
@@ -373,11 +390,10 @@ namespace VPet_Simulator.Core
         {
             Interlocked.Increment(ref showVersion);
             EndTimer.Stop(); ShowTimer.Stop(); CloseTimer.Stop();
+            endAnimTicks = 0;
             this.Visibility = Visibility.Collapsed;
             MessageBoxContent.Children.Clear();
-            if ((string.Equals(m.DisplayType.Name, graphName, StringComparison.OrdinalIgnoreCase) || m.DisplayType.Type == GraphInfo.GraphType.Say)
-                && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
-                m.DisplayCEndtoNomal(m.DisplayType.Name);
+            EndSayAnimation();
             EndAction?.Invoke();
         }
         public void Dispose()
