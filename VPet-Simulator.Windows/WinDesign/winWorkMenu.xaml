@@ -153,9 +153,6 @@
                     </Grid>
                 </Grid>
                 <Grid x:Name="gdSchedule">
-                    <Label HorizontalAlignment="Right" VerticalAlignment="Top" Background="{x:Null}" Content="&#xEE59;"
-                            FontFamily="pack://application:,,,/Res/#remixicon"
-                            Foreground="{DynamicResource PrimaryDarker}" FontSize="18" ToolTip="{ll:Str 'i_schedulenote'}" MouseDown="Label_MouseDown" />
                     <TabControl Style="{StaticResource ThemedTabControlStyle}"
                             SelectedIndex="0">
                         <TabItem Header="{ll:Str '机构签署'}">
@@ -691,6 +688,10 @@
                             </Grid>
                         </TabItem>
                     </TabControl>
+                    <Label HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Content="&#xEE59;"
+                            Cursor="Hand" FontFamily="pack://application:,,,/Res/#remixicon"
+                            Foreground="{DynamicResource PrimaryDarker}" FontSize="18" ToolTip="{ll:Str 'i_schedulenote'}"
+                            PreviewMouseDown="Label_MouseDown" />
                     <Label x:Name="blockTask" Content="{ll:Str '日程表将在15级开放'}"
                             Background="{DynamicResource DARKPrimaryTransA}"
                             Foreground="{DynamicResource DARKPrimaryText}" FontSize="36" FontWeight="Bold" Margin="-15"
