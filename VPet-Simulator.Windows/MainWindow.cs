@@ -914,33 +914,29 @@ namespace VPet_Simulator.Windows
             {
                 eattimes = (eattime - now).TotalHours;
             }
-            //结算Buff
-            AddEffect(item.Buff, item.BuffTime, item.Type.ToString().Translate() + ' ' + item.TranslateName);
-            double eatuseps;
-            if (item.Type == FoodType.Gift)
-                eatuseps = Math.Max(0.5, 1 - eattimes * eattimes * 0.01);
-            else
-                eatuseps = Math.Max(0.5, 1 - eattimes * eattimes * 0.02);
-            //开始加点
+            var (survival, growth) = item.GetEatRates(eattimes);
+            //结算Buff（持续时间按成长喜好度衰减）
+            AddEffect(item.Buff, (int)Math.Round(item.BuffTime * growth), item.Type.ToString().Translate() + ' ' + item.TranslateName);
+            //开始加点：正属性按生存/成长两档喜好度与 Buff 倍率结算，负属性保留原值；延迟补充部分只在这里计算一次倍率。
             var multipliers = Buff.GetAttributeMultipliers(PetActivity.TakeItem);
             var save = Core.Save!;
-            // 食物的负属性保留原值，不参与获取类 Buff；延迟补充部分只在这里计算一次倍率。
-            save.Exp += item.Exp * eatuseps * (item.Exp > 0 ? multipliers.Experience : 1);
-            var strength = item.Strength / 2 * eatuseps * (item.Strength > 0 ? multipliers.Strength : 1);
+            // 开启 HashCheck 时免费商品不增加经验值（保留负数经验）。
+            var exp = HashCheck && item.Price <= 0 && item.Exp > 0 ? 0 : item.Exp;
+            save.Exp += exp * (exp > 0 ? growth * multipliers.Experience : 1);
+            var strength = item.Strength / 2 * (item.Strength > 0 ? survival * multipliers.Strength : 1);
             save.StrengthChange(strength);
             save.StoreStrength += strength;
-            var food = item.StrengthFood / 2 * eatuseps * (item.StrengthFood > 0 ? multipliers.Food : 1);
+            var food = item.StrengthFood / 2 * (item.StrengthFood > 0 ? survival * multipliers.Food : 1);
             save.StrengthChangeFood(food);
             save.StoreStrengthFood += food;
-            var drink = item.StrengthDrink / 2 * eatuseps * (item.StrengthDrink > 0 ? multipliers.Drink : 1);
+            var drink = item.StrengthDrink / 2 * (item.StrengthDrink > 0 ? survival * multipliers.Drink : 1);
             save.StrengthChangeDrink(drink);
             save.StoreStrengthDrink += drink;
-            save.FeelingChange(item.Feeling * eatuseps * (item.Feeling > 0 ? multipliers.Feeling : 1));
-            save.Health += item.Health * eatuseps * (item.Health > 0 ? multipliers.Health : 1);
-            save.Likability += item.Likability * eatuseps * (item.Likability > 0 ? multipliers.Likability : 1);
+            save.FeelingChange(item.Feeling * (item.Feeling > 0 ? growth * multipliers.Feeling : 1));
+            save.Health += item.Health * (item.Health > 0 ? survival * multipliers.Health : 1);
+            save.Likability += item.Likability * (item.Likability > 0 ? growth * multipliers.Likability : 1);
             //吃腻了
-            eattimes += Math.Max(0.5, Math.Min(4, 2 - (item.Likability + item.Feeling / 2) / 5));
-            GameSavesData["buytime"].SetDateTime(item.Name, now.AddHours(eattimes));
+            GameSavesData["buytime"].SetDateTime(item.Name, now.AddHours(eattimes + item.EatCooldownStep));
             //通知
             item.LoadEatTimeSource(this);
             item.NotifyOfPropertyChange("Description");
@@ -963,7 +959,7 @@ namespace VPet_Simulator.Windows
                     break;
                 case Food.FoodType.Drug:
                     GameSavesData.Statistics[(gdbe)"stat_bb_drug"] += item.Price;
-                    GameSavesData.Statistics[(gdbe)"stat_bb_drug_exp"] += item.Exp;
+                    GameSavesData.Statistics[(gdbe)"stat_bb_drug_exp"] += exp;
                     break;
                 case Food.FoodType.Snack:
                     GameSavesData.Statistics[(gdbe)"stat_bb_snack"] += item.Price;
@@ -2167,6 +2163,13 @@ namespace VPet_Simulator.Windows
                           }
                       }
                   }
+                  if (HashCheck)
+                      foreach (Food f in Foods)
+                          if (f.Price <= 0 && f.Exp > 0)
+                          {
+                              f.Exp = 0;
+                              f.CalRealPrice(this);
+                          }
                   Photos.ForEach(item => item.LoadUserInfo(this));
 
 

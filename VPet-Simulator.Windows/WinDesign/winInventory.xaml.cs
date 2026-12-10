@@ -570,6 +570,8 @@ namespace VPet_Simulator.Windows
             TextItemName.Text = item.TranslateName;
             ImageItemDetail.Source = item.ImageSource;
             TextItemPrice.Text = $"$ {item.Price:f2}";
+            if (item is Food food)
+                food.LoadEatTimeSource(mw);
             TextItemDesc.Text = item.Description ?? "";
 
             runMax.Text = item.Count.ToString();

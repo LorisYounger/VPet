@@ -180,29 +180,36 @@ namespace VPet_Simulator.Windows.Interface
             LoadEatTimeSource(imw);
             CalRealPrice(imw);
         }
+        /// <summary>
+        /// 单次使用增加的吃腻冷却时长（小时）
+        /// </summary>
+        public double EatCooldownStep => Type == FoodType.Gift ? 2.0 : 1.5;
+
+        /// <summary>
+        /// 按剩余吃腻时长计算两档有效率：生存属性温和衰减（最低 50%），成长属性强衰减（每次 ×0.75，最低 10%）
+        /// </summary>
+        public (double Survival, double Growth) GetEatRates(double remainHours) => remainHours <= 0
+            ? (1, 1)
+            : (Math.Max(0.5, 1 - remainHours * 0.1), Math.Max(0.1, Math.Pow(0.75, remainHours / EatCooldownStep)));
+
         public void LoadEatTimeSource(IMainWindow imw)
         {
             DateTime now = DateTime.Now;
             DateTime eattime = imw.GameSavesData["buytime"].GetDateTime(Name, now);
+            string label = (Type == FoodType.Meal || Type == FoodType.Snack || Type == FoodType.Drink || Type == FoodType.Gift)
+                ? "喜好度".Translate()
+                : "有效度".Translate();
             if (eattime <= now)
             {
-                if (Type == FoodType.Meal || Type == FoodType.Snack || Type == FoodType.Drink || Type == FoodType.Gift)// || Type == FoodType.Limit)
-                    outputdata = "喜好度".Translate();
-                else
-                    outputdata = "有效度".Translate();
-                outputdata += ":\t100%";
+                outputdata = label + ":\t100%";
             }
             else
             {
-                if (Type == FoodType.Meal || Type == FoodType.Snack || Type == FoodType.Drink || Type == FoodType.Gift)// || Type == FoodType.Limit)
-                    outputdata = "喜好度".Translate();
-                else
-                    outputdata = "有效度".Translate();
-                if (Type == FoodType.Gift)
-                    outputdata += ":\t" + Math.Max(0.5, 1 - Math.Pow((eattime - now).TotalHours, 2) * 0.01).ToString("p0");
-                else
-                    outputdata += ":\t" + Math.Max(0.5, 1 - Math.Pow((eattime - now).TotalHours, 2) * 0.02).ToString("p0");
-                outputdata += "\t\t" + "恢复".Translate() + ":\t" + (eattime).ToString("MM/dd HH");
+                var (survival, growth) = GetEatRates((eattime - now).TotalHours);
+                outputdata = Type == FoodType.Gift
+                    ? $"{label}:\t{(int)(growth * 100)}%"
+                    : $"{label}:\t{(int)(survival * 100)}% / {(int)(growth * 100)}%";
+                outputdata += "\t\t" + "恢复".Translate() + ":\t" + eattime.ToString("MM/dd HH");
             }
         }
         private string outputdata = "";

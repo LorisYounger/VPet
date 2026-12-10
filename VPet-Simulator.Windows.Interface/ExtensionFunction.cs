@@ -40,6 +40,10 @@ namespace VPet_Simulator.Windows.Interface
             return (MathPow(work.StrengthFood, 1.5) / 3 + MathPow(work.StrengthDrink, 1.5) / 4 + MathPow(work.Feeling, 1.5) / 4 +
                 work.LevelLimit / 10.0 + MathPow(work.StrengthFood + work.StrengthDrink + work.Feeling, 1.5) / 10) * 3;
         }
+        private static double MaxMoneyBase(Work work) =>
+            (1.1 * Math.Min(4000, work.LevelLimit) + 10) * 1.2 / (1 + work.FinishBonus)
+            * (work.Type == Work.WorkType.Work ? 1 : 10);
+
         /// <summary>
         /// 判断这个工作是否超模
         /// </summary>
@@ -63,10 +67,7 @@ namespace VPet_Simulator.Windows.Interface
             var rel = get / spend;
             if (rel < 0)
                 return true;
-            var lvlimit = 1.1 * work.LevelLimit + 10;
-            if (work.Type != Work.WorkType.Work)
-                lvlimit *= 10;
-            if (Math.Abs(work.MoneyBase) > lvlimit) //等级获取速率限制
+            if (Math.Abs(work.MoneyBase) > MaxMoneyBase(work)) //等级获取速率限制（含完成奖励顶格）
                 return true;
             return rel > 1.4; // 推荐rel为1左右 超过1.3就是超模
         }
@@ -92,10 +93,6 @@ namespace VPet_Simulator.Windows.Interface
             {
                 work.MoneyBase = 2 * (1.15 * Math.Pow(spend, 0.8) - 1) / (2 + work.FinishBonus);
 
-                var lvlimit = 1.1 * work.LevelLimit + 10;
-                if (work.Type != Work.WorkType.Work)
-                    lvlimit *= 10;
-
                 if (work.Type == Work.WorkType.Work)
                 {
                     work.MoneyBase = Math.Round(work.MoneyBase, 1);
@@ -104,7 +101,7 @@ namespace VPet_Simulator.Windows.Interface
                 {
                     work.MoneyBase = Math.Round(work.MoneyBase * 10, 1);
                 }
-                work.MoneyBase = Math.Min(work.MoneyBase, lvlimit);
+                work.MoneyBase = Math.Min(work.MoneyBase, MaxMoneyBase(work));
             }
 
             // 如果仍然不合理，设定一个默认值
