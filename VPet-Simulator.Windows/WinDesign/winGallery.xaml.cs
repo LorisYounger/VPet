@@ -4,8 +4,11 @@ using NAudio.Gui;
 using Panuon.WPF.UI;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,6 +18,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using VPet_Simulator.Windows.Interface;
 using VPet_Simulator.Windows.WinDesign.Gallery;
 using WpfAnimatedGif;
@@ -25,10 +29,21 @@ namespace VPet_Simulator.Windows;
 /// </summary>
 public partial class winGallery : WindowX
 {
+    private const int ThumbDecodeMaxWidth = 360;
+    private const int ThumbDecodeMaxHeight = 280;
+    private const int MaxThumbCacheEntries = 240;
+
     private TextBox? _searchTextBox;
     MainWindow mw;
     private int _columns;
     private int _rows;
+    private List<Photo> _filteredPhotos = new();
+    private readonly Dictionary<(string Zip, string Path, bool Gray), BitmapSource> _thumbCache = new();
+    private readonly Queue<(string Zip, string Path, bool Gray)> _thumbCacheOrder = new();
+    private CancellationTokenSource? _pageLoadCts;
+    private int _detailLoadGen;
+    private bool _closed;
+    private bool _listInitialized;
     public winGallery(MainWindow mw)
     {
         InitializeComponent();
@@ -46,10 +61,22 @@ public partial class winGallery : WindowX
             .OrderByDescending(x => x.Count) // 按出现次数降序排序
             .Select(x => x.Item); // 选择去重后的元素
         ToggleButtonGroupTags.ItemsSource = tags;
+        Loaded += (_, _) =>
+        {
+            if (!_listInitialized && _rows > 0 && _columns > 0)
+                RefreshList();
+        };
     }
 
     private void Window_Closed(object sender, EventArgs e)
     {
+        _closed = true;
+        _pageLoadCts?.Cancel();
+        _pageLoadCts?.Dispose();
+        _pageLoadCts = null;
+        _thumbCache.Clear();
+        _thumbCacheOrder.Clear();
+        AutoUniformGridImages.Children.Clear();
         mw.winGallery = null;
     }
 
@@ -66,7 +93,8 @@ public partial class winGallery : WindowX
     private void TbTitleSearch_Loaded(object? sender, RoutedEventArgs e)
     {
         _searchTextBox = sender as TextBox;
-        RefreshList();
+        if (!_listInitialized && _rows > 0 && _columns > 0)
+            RefreshList();
     }
 
     /// <summary>打开指定图片的搜索结果；多个名称用 | 分隔，清除会遮蔽新奖励的旧筛选。</summary>
@@ -97,117 +125,250 @@ public partial class winGallery : WindowX
 
     }
     bool process = false;
-    public void RefreshList()
+    public void RefreshList() => RefreshList(rebuildFilter: true);
+
+    private void RefreshList(bool rebuildFilter)
     {
-        if (!IsLoaded)
-        {
+        if (!IsLoaded || _closed || _rows <= 0 || _columns <= 0 || process)
             return;
-        }
-        if (process)
-        {
-            return;
-        }
         process = true;
+        try
+        {
+            _listInitialized = true;
+            if (rebuildFilter)
+                RebuildFilteredPhotos();
 
-        AutoUniformGridImages.Children.Clear();
+            _pageLoadCts?.Cancel();
+            _pageLoadCts?.Dispose();
+            _pageLoadCts = new CancellationTokenSource();
+            var ct = _pageLoadCts.Token;
 
+            AutoUniformGridImages.Children.Clear();
+
+            var totalCount = _filteredPhotos.Count;
+            var pageSize = _rows * _columns;
+            pagination.MaxPage = Math.Max(1, (int)Math.Ceiling(totalCount * 1.0 / pageSize));
+            var currentPage = Math.Max(0, Math.Min(pagination.MaxPage, pagination.CurrentPage) - 1);
+            pagination.CurrentPage = currentPage + 1;
+
+            var start = currentPage * pageSize;
+            var count = Math.Max(0, Math.Min(pageSize, totalCount - start));
+            var pending = new List<(Photo Photo, bool Gray, Action<BitmapSource> Apply)>(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                var photo = _filteredPhotos[start + i];
+                bool gray = !photo.IsUnlock;
+                var cacheKey = (photo.Zip, photo.Path, gray);
+                if (photo.IsUnlock)
+                {
+                    var newItem = new UnLockedGalleryItemUc(photo, mw);
+                    if (_thumbCache.TryGetValue(cacheKey, out var cached))
+                        newItem.SetThumbnail(cached);
+                    else
+                        pending.Add((photo, false, newItem.SetThumbnail));
+                    AutoUniformGridImages.Children.Add(newItem);
+                }
+                else
+                {
+                    var newItem = new LockedGalleryItemUc(photo, mw);
+                    if (_thumbCache.TryGetValue(cacheKey, out var cached))
+                        newItem.SetThumbnail(cached);
+                    else
+                        pending.Add((photo, true, newItem.SetThumbnail));
+                    AutoUniformGridImages.Children.Add(newItem);
+                }
+            }
+
+            BorderEmpty.Visibility = AutoUniformGridImages.Children.Count == 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            if (pending.Count > 0)
+                _ = LoadPageThumbnailsAsync(pending, ct);
+        }
+        finally
+        {
+            process = false;
+        }
+    }
+
+    private void RebuildFilteredPhotos()
+    {
         var searchTerms = (_searchTextBox?.Text ?? "").Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
         //如果某个分类一个都没选中，那就等于全部选中
-
         var isIllustrationChecked = ToggleButtonIllustration.IsChecked == true ? true : ToggleButtonThumbnail.IsChecked == false;
         var isThumbnailChecked = ToggleButtonThumbnail.IsChecked == true ? true : ToggleButtonIllustration.IsChecked == false;
-        //var isGIFChecked = ToggleButtonGIF.IsChecked == true;
 
         var isLockedChecked = ToggleButtonLocked.IsChecked == true ? true : ToggleButtonUnlocked.IsChecked == false;
         var isUnlockedChecked = ToggleButtonUnlocked.IsChecked == true ? true : ToggleButtonLocked.IsChecked == false;
 
         var isFavoriteChecked = CheckBoxFavorite.IsChecked == true;
-        var selectedTags = ToggleButtonGroupTags.SelectedItems.Cast<string>();
+        var selectedTags = ToggleButtonGroupTags.SelectedItems.Cast<string>().ToArray();
+        bool hasTags = selectedTags.Length > 0;
+        bool hasSearch = searchTerms.Length > 0;
 
-        var photos = new List<Photo>();
+        var lockedPhotos = isLockedChecked ? new List<Photo>() : null;
+        var unlockedPhotos = isUnlockedChecked ? new List<Photo>() : null;
 
-        //获取锁定的图片
-        if (isLockedChecked)
+        foreach (var p in mw.Photos)
         {
-            var lockphoto = mw.Photos.FindAll(p =>
-                p.IsUnlock == false
-                && (!isFavoriteChecked || p.IsStar)
-                && (isIllustrationChecked || p.Type != Photo.PhotoType.Illustration)
-                && (isThumbnailChecked || p.Type != Photo.PhotoType.Thumbnail)
-                && (!selectedTags.Any() || selectedTags.All(st => p.TagsTrans.Contains(st)))
-                && (
-                    searchTerms.Length == 0 || searchTerms.Any(term =>
-                        p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.TranslateName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.Description.Translate().Contains(term, StringComparison.OrdinalIgnoreCase))
-                )
-            );
-            photos.AddRange(lockphoto);
-        }
-        //获取解锁的图片
-        if (isUnlockedChecked)
-        {
-            var unlockphoto = mw.Photos.FindAll(p =>
-                p.IsUnlock == true
-                && (!isFavoriteChecked || p.IsStar)
-                && (isIllustrationChecked || p.Type != Photo.PhotoType.Illustration)
-                && (isThumbnailChecked || p.Type != Photo.PhotoType.Thumbnail)
-                && (!selectedTags.Any() || selectedTags.All(st => p.TagsTrans.Contains(st)))
-                && (
-                    searchTerms.Length == 0 || searchTerms.Any(term =>
-                        p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.TranslateName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || p.Description.Translate().Contains(term, StringComparison.OrdinalIgnoreCase))
-                )
-            );
-            photos.AddRange(unlockphoto);
-        }
-        switch (OrderBox.SelectedIndex)
-        {
-            default:
-                break;
-            case 1:
-                photos = photos.OrderBy(p => p.TranslateName).ToList();
-                break;
-            case 2:
-                photos = photos.OrderByDescending(p => p.PlayerInfo?.UnlockTime ?? DateTime.MinValue).ToList();
-                break;
-        }
-
-        var totalCount = photos.Count();
-        var pageSize = _rows * _columns;
-        pagination.MaxPage = (int)Math.Ceiling(totalCount * 1.0 / pageSize);
-        var currentPage = Math.Max(0, Math.Min(pagination.MaxPage, pagination.CurrentPage) - 1);
-        pagination.CurrentPage = currentPage + 1;
-
-        photos = photos.Skip(currentPage * pageSize).Take(pageSize).ToList();
-
-        foreach (var photo in photos)
-        {
-            if (photo.IsUnlock)
+            if (p.IsUnlock ? !isUnlockedChecked : !isLockedChecked) continue;
+            if (isFavoriteChecked && !p.IsStar) continue;
+            if (!isIllustrationChecked && p.Type == Photo.PhotoType.Illustration) continue;
+            if (!isThumbnailChecked && p.Type == Photo.PhotoType.Thumbnail) continue;
+            if (hasTags)
             {
-                var newItem = new UnLockedGalleryItemUc(photo, mw);
-                AutoUniformGridImages.Children.Add(newItem);
+                bool allMatched = true;
+                var photoTags = p.TagsTrans;
+                for (int i = 0; i < selectedTags.Length; i++)
+                {
+                    if (!photoTags.Contains(selectedTags[i]))
+                    {
+                        allMatched = false;
+                        break;
+                    }
+                }
+                if (!allMatched) continue;
             }
-            else
+            if (hasSearch)
             {
-                var newItem = new LockedGalleryItemUc(photo, mw);
-                AutoUniformGridImages.Children.Add(newItem);
+                bool termMatched = false;
+                string? transDesc = null;
+                for (int i = 0; i < searchTerms.Length; i++)
+                {
+                    var term = searchTerms[i];
+                    if (p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || p.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || p.TranslateName.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    {
+                        termMatched = true;
+                        break;
+                    }
+                    transDesc ??= p.Description.Translate();
+                    if (transDesc.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    {
+                        termMatched = true;
+                        break;
+                    }
+                }
+                if (!termMatched) continue;
             }
+
+            (p.IsUnlock ? unlockedPhotos! : lockedPhotos!).Add(p);
         }
 
-        BorderEmpty.Visibility = AutoUniformGridImages.Children.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        process = false;
+        var photos = new List<Photo>((lockedPhotos?.Count ?? 0) + (unlockedPhotos?.Count ?? 0));
+        if (lockedPhotos != null) photos.AddRange(lockedPhotos);
+        if (unlockedPhotos != null) photos.AddRange(unlockedPhotos);
+
+        if (OrderBox.SelectedIndex == 1)
+            photos.Sort((a, b) => string.Compare(a.TranslateName, b.TranslateName, StringComparison.CurrentCulture));
+        else if (OrderBox.SelectedIndex == 2)
+            photos.Sort((a, b) => (b.PlayerInfo?.UnlockTime ?? DateTime.MinValue).CompareTo(a.PlayerInfo?.UnlockTime ?? DateTime.MinValue));
+
+        _filteredPhotos = photos;
     }
+
+    internal void LoadSingleThumbnail(Photo photo, UnLockedGalleryItemUc target)
+    {
+        var cacheKey = (photo.Zip, photo.Path, false);
+        if (_thumbCache.TryGetValue(cacheKey, out var cached))
+        {
+            target.SetThumbnail(cached);
+            return;
+        }
+        _ = LoadPageThumbnailsAsync([(photo, false, target.SetThumbnail)], _pageLoadCts?.Token ?? CancellationToken.None);
+    }
+
+    private async Task LoadPageThumbnailsAsync(List<(Photo Photo, bool Gray, Action<BitmapSource> Apply)> pending, CancellationToken ct)
+    {
+        // 按压缩包分组，每个 ZIP 每页仅打开一次，避免重复解析中央目录
+        var grouped = pending.GroupBy(item => item.Photo.ResolveZipPath(mw) ?? string.Empty).ToList();
+        try
+        {
+            await Task.Run(() =>
+            {
+                var entries = new List<(Photo Photo, bool Gray, Action<BitmapSource> Apply, byte[]? Bytes)>(pending.Count);
+                foreach (var group in grouped)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    if (string.IsNullOrEmpty(group.Key))
+                    {
+                        foreach (var item in group)
+                            entries.Add((item.Photo, item.Gray, item.Apply, null));
+                        continue;
+                    }
+                    try
+                    {
+                        using var archive = ZipFile.OpenRead(group.Key);
+                        foreach (var item in group)
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            byte[]? bytes = null;
+                            var entry = archive.GetEntry(item.Photo.Path);
+                            if (entry != null)
+                            {
+                                using var s = entry.Open();
+                                using var ms = new MemoryStream(entry.Length > 0 && entry.Length < int.MaxValue ? (int)entry.Length : 0);
+                                s.CopyTo(ms);
+                                bytes = ms.ToArray();
+                            }
+                            entries.Add((item.Photo, item.Gray, item.Apply, bytes));
+                        }
+                    }
+                    catch
+                    {
+                        foreach (var item in group)
+                            entries.Add((item.Photo, item.Gray, item.Apply, null));
+                    }
+                }
+
+                if (ct.IsCancellationRequested) return;
+                Parallel.ForEach(entries, new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 4),
+                    CancellationToken = ct
+                }, item =>
+                {
+                    if (ct.IsCancellationRequested) return;
+                    BitmapSource bmp;
+                    try
+                    {
+                        bmp = item.Bytes != null
+                            ? Photo.DecodeThumbnail(item.Bytes, ThumbDecodeMaxWidth, ThumbDecodeMaxHeight, item.Gray)
+                            : ImageResources.NewSafeBitmapImage("pack://application:,,,/Res/img/error.png");
+                    }
+                    catch
+                    {
+                        bmp = ImageResources.NewSafeBitmapImage("pack://application:,,,/Res/img/error.png");
+                    }
+                    if (ct.IsCancellationRequested) return;
+
+                    var key = (item.Photo.Zip, item.Photo.Path, item.Gray);
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                    {
+                        if (_closed || ct.IsCancellationRequested) return;
+                        if (_thumbCache.TryAdd(key, bmp))
+                        {
+                            _thumbCacheOrder.Enqueue(key);
+                            while (_thumbCacheOrder.Count > MaxThumbCacheEntries)
+                                _thumbCache.Remove(_thumbCacheOrder.Dequeue());
+                        }
+                        item.Apply(bmp);
+                    });
+                });
+            }, ct);
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private Photo? nowphoto;
     public void DisplayDetail(Photo photo)
     {
         nowphoto = photo;
+        int gen = ++_detailLoadGen;
         LablePhotoLoading.Visibility = Visibility.Visible;
         TextBlockPhotoDetailTitle.Text = photo.TranslateName;
         TextBlockPhotoDetailDescription.Text = "解锁时间".Translate() + ": " + photo.PlayerInfo!.UnlockTime.ToString() + '\n' + photo.Description.Translate();
@@ -224,8 +385,9 @@ public partial class winGallery : WindowX
         Task.Run(() =>
         {
             var img = photo.GetGifImage(mw);
-            Dispatcher.Invoke(() =>
+            Dispatcher.BeginInvoke(() =>
             {
+                if (_closed || gen != _detailLoadGen) return;
                 ImageBehavior.SetAnimatedSource(ImagePhotoDetail, img);
                 LablePhotoLoading.Visibility = Visibility.Collapsed;
             });
@@ -362,7 +524,7 @@ public partial class winGallery : WindowX
 
     private void Pagination_CurrentPageChanged(object sender, Panuon.WPF.SelectedValueChangedRoutedEventArgs<int> e)
     {
-        RefreshList();
+        RefreshList(rebuildFilter: false);
     }
 
     private void AutoUniformGridImages_Changed(object sender, RoutedEventArgs e)
@@ -384,7 +546,7 @@ public partial class winGallery : WindowX
         }
         if (isAnyChanged)
         {
-            RefreshList();
+            RefreshList(rebuildFilter: !_listInitialized);
         }
     }
     private void CheckBoxALL_Checked(object sender, RoutedEventArgs e)

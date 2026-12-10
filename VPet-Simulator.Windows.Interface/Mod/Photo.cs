@@ -589,6 +589,79 @@ public class Photo
         return grayBitmap;
     }
     /// <summary>
+    /// 解析图片所属压缩包路径
+    /// </summary>
+    public string? ResolveZipPath(IMainWindow imw) =>
+        imw.FileSources.FindSource(Zip + ".zlps") ?? imw.FileSources.FindSource(Zip + ".zip");
+
+    /// <summary>
+    /// 直接按目标最大宽高解码缩略图（避免整图全分辨率解码与 RenderTargetBitmap 重绘），返回已 Freeze 的跨线程 BitmapSource
+    /// </summary>
+    public static BitmapSource DecodeThumbnail(byte[] imageBytes, int maxWidth, int maxHeight, bool grayScale = false)
+    {
+        using var stream = new MemoryStream(imageBytes, writable: false);
+        int decodeWidth = 0;
+        int decodeHeight = 0;
+        try
+        {
+            var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            int pw = frame.PixelWidth;
+            int ph = frame.PixelHeight;
+            if (pw > maxWidth || ph > maxHeight)
+            {
+                if ((double)maxWidth / pw <= (double)maxHeight / ph)
+                    decodeWidth = maxWidth;
+                else
+                    decodeHeight = maxHeight;
+            }
+        }
+        catch
+        {
+            decodeWidth = maxWidth;
+        }
+
+        stream.Position = 0;
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.StreamSource = stream;
+        if (decodeWidth > 0) bitmap.DecodePixelWidth = decodeWidth;
+        else if (decodeHeight > 0) bitmap.DecodePixelHeight = decodeHeight;
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        bitmap.EndInit();
+        bitmap.Freeze();
+
+        return grayScale ? ConvertToGrayScaleFast(bitmap) : bitmap;
+    }
+
+    /// <summary>
+    /// 在后台线程安全地将图像转换为灰度图（保留 Alpha 透明通道，返回已 Freeze 的 BitmapSource）
+    /// </summary>
+    public static BitmapSource ConvertToGrayScaleFast(BitmapSource originalImage)
+    {
+        BitmapSource source = originalImage.Format == PixelFormats.Bgra32 || originalImage.Format == PixelFormats.Pbgra32
+            ? originalImage
+            : new FormatConvertedBitmap(originalImage, PixelFormats.Pbgra32, null, 0);
+        int width = source.PixelWidth;
+        int height = source.PixelHeight;
+        int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+        source.CopyPixels(pixels, stride, 0);
+
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            byte gray = (byte)((pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3);
+            pixels[i] = gray;
+            pixels[i + 1] = gray;
+            pixels[i + 2] = gray;
+        }
+
+        var grayBitmap = BitmapSource.Create(width, height, source.DpiX, source.DpiY, source.Format, null, pixels, stride);
+        grayBitmap.Freeze();
+        return grayBitmap;
+    }
+
+    /// <summary>
     /// 获得当前图片图片
     /// </summary>
     public BitmapImage GetImage(IMainWindow imw) =>

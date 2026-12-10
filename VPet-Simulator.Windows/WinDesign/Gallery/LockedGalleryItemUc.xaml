@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:VPet_Simulator.Windows.WinDesign.Gallery" Height="160" Width="185" Margin="0,0,10,10"
         xmlns:ll="clr-namespace:LinePutScript.Localization.WPF;assembly=LinePutScript.Localization.WPF"
         xmlns:pu="https://opensource.panuon.com/wpf-ui" xmlns:pw="https://opensource.panuon.com/wpf" mc:Ignorable="d"
-        x:Name="this" Loaded="this_Loaded">
+        x:Name="this">
     <Border Background="White">
 
         <Grid Margin="7">

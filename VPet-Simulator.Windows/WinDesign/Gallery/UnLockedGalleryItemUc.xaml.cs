@@ -36,6 +36,8 @@ namespace VPet_Simulator.Windows.WinDesign.Gallery
             tbStar.IsChecked = photo.IsStar;
         }
 
+        internal void SetThumbnail(BitmapSource? source) => displayimage.Source = source;
+
         public bool IsSelected
         {
             get { return (bool)GetValue(IsSelectedProperty); }
@@ -53,13 +55,6 @@ namespace VPet_Simulator.Windows.WinDesign.Gallery
         private void ToggleButtonStar_CheckChanged(object sender, RoutedEventArgs e)
         {
             Photo.IsStar = tbStar.IsChecked == true;
-        }
-
-        private void this_Loaded(object sender, RoutedEventArgs e)
-        {
-            displayimage.Source =
-                Photo.ConvertToThumbnail(Photo.GetImage(mw),
-               (int)(bbd.ActualWidth * 2), (int)(bbd.ActualHeight * 2));
         }
     }
 }
