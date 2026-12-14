@@ -265,6 +265,10 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         List<DirectoryInfo> MODPath { get; }
         /// <summary>
+        /// 刷新工作收藏菜单并返回当前收藏列表。请在 UI 线程调用。
+        /// </summary>
+        List<GraphHelper.Work> RefreshWorkStarMenus();
+        /// <summary>
         /// 日程表
         /// </summary>
         ScheduleTask ScheduleTask { get; }

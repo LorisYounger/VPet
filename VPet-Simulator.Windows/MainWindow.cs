@@ -2089,7 +2089,7 @@ namespace VPet_Simulator.Windows
                       Header = "收藏".Translate(),
                       HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center,
                   };
-                  RefreshWorkStarMenus(WorkStar());
+                  RefreshWorkStarMenus();
                   Main.ToolBar.MenuInteract.Items.Add(WorkStarMenu);
 
                   //加载主题:
@@ -3184,8 +3184,9 @@ namespace VPet_Simulator.Windows
             return Math.Clamp(Set["workmenu"].GetInt("double_" + work.Name, 1), 1, maximum);
         }
 
-        internal void RefreshWorkStarMenus(List<Work> favorites)
+        public List<Work> RefreshWorkStarMenus()
         {
+            var favorites = WorkStar();
             var toolbar = Main.ToolBar!;
             WorkStarMenu.Items.Clear();
             foreach (var menu in new[] { toolbar.MenuWork, toolbar.MenuStudy, toolbar.MenuPlay })
@@ -3220,6 +3221,7 @@ namespace VPet_Simulator.Windows
                     category.Items.Add(shortcut);
                 }
             }
+            return favorites;
         }
 
         public async void LevelUP(GameSave_VPet.LevelUpEventArgs args)

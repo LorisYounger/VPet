@@ -239,8 +239,7 @@ public partial class winWorkMenu : WindowX
         if (nowwork == null)
             return;
         SetWorkStar(nowwork, tbtn_star.IsChecked == true);
-        var favorites = mw.WorkStar();
-        mw.RefreshWorkStarMenus(favorites);
+        var favorites = mw.RefreshWorkStarMenus();
         if (LsbCategory.SelectedItem == LsbiStar)
             detailTypes.ItemsSource = favorites;
     }
