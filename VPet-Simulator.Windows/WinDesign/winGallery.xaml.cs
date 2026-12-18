@@ -49,18 +49,10 @@ public partial class winGallery : WindowX
         InitializeComponent();
         this.mw = mw;
 
-        //每次打开的时候都检查下是否解锁, 并自动解锁
-        //这个解锁条件可以塞到 保存前的检查里面
         mw.CheckGalleryUnlock();
 
-        //逻辑啥的可以空出来我写
-
-        //tag分类
-        var tags = mw.Photos.SelectMany(p => p.TagsTrans).GroupBy(item => item) // 按照每个元素进行分组
-            .Select(group => new { Item = group.Key, Count = group.Count() }) // 选择元素及其出现次数
-            .OrderByDescending(x => x.Count) // 按出现次数降序排序
-            .Select(x => x.Item); // 选择去重后的元素
-        ToggleButtonGroupTags.ItemsSource = tags;
+        ToggleButtonGroupTags.ItemsSource = mw.Photos.SelectMany(p => p.TagsTrans)
+            .GroupBy(tag => tag).OrderByDescending(group => group.Count()).Select(group => group.Key);
         Loaded += (_, _) =>
         {
             if (!_listInitialized && _rows > 0 && _columns > 0)
@@ -93,14 +85,14 @@ public partial class winGallery : WindowX
     private void TbTitleSearch_Loaded(object? sender, RoutedEventArgs e)
     {
         _searchTextBox = sender as TextBox;
-        if (!_listInitialized && _rows > 0 && _columns > 0)
-            RefreshList();
     }
 
-    /// <summary>打开指定图片的搜索结果；多个名称用 | 分隔，清除会遮蔽新奖励的旧筛选。</summary>
+    /// <summary>按解锁日期倒序显示已解锁照片。空字符串显示全部，多个名称用 | 分隔。</summary>
     public void Search(string search)
     {
         process = true;
+        // 先暂停刷新，避免首次显示时按默认顺序加载一遍缩略图。
+        if (!IsVisible) Show();
         _searchTextBox!.Text = search;
         ToggleButtonIllustration.IsChecked = ToggleButtonThumbnail.IsChecked = true;
         ToggleButtonLocked.IsChecked = false;

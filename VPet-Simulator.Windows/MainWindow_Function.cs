@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -820,21 +819,38 @@ public partial class MainWindow : IMainWindow
 
     #endregion
 
+    // Panuon 只向最后一条通知转发点击。用每条通知自己的消息实例关联操作，随消息一起释放。
+    private static readonly ConditionalWeakTable<string, Action> galleryNoticeClicks = new();
+
+    static MainWindow()
+    {
+        EventManager.RegisterClassHandler(typeof(NoticeBoxItem), NoticeBoxItem.ClickEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is NoticeBoxItem { Message: string message } && galleryNoticeClicks.TryGetValue(message, out var open))
+                open();
+        }));
+    }
+
     public void CheckGalleryUnlock()
     {
         var ps = Photos.FindAll(x => !x.IsUnlock && !x.UnlockAble.SellBoth && x.UnlockAble.Check(GameSavesData));
         if (ps.Count == 0) return;
-        StringBuilder sb = new StringBuilder();
         foreach (Photo p in ps)
-        {
-            sb.Append(", ");
             p.Unlock(this);
-            sb.Append(p.TranslateName);
-        }
-        ActivityLogs.Add(new ActivityLog("photo_unlock", sb.ToString().AsSpan(2).ToString()));
-        Dispatcher.Invoke(() =>
-        NoticeBox.Show(string.Concat(sb.ToString().AsSpan(2), "\n", "以上照片已解锁".Translate()), "新的照片已解锁".Translate()
-        , Panuon.WPF.UI.MessageBoxIcon.Info, true, 5000));
+
+        var names = string.Join(", ", ps.Select(p => p.TranslateName));
+        ActivityLogs.Add(new ActivityLog("photo_unlock", names));
+        Dispatcher.InvokeAsync(() =>
+        {
+            var message = names + "\n" + "点击打开照片图库".Translate();
+            var notice = NoticeBox.Show(message, "新的照片已解锁".Translate(),
+                Panuon.WPF.UI.MessageBoxIcon.Info, true, 5000);
+            galleryNoticeClicks.Add(message, () =>
+            {
+                notice.Close();
+                Dispatcher.InvokeAsync(() => ShowGallery(string.Empty));
+            });
+        });
     }
     static readonly SemaphoreSlim authKeyLock = new(1, 1);
     static AuthTicket? authKeyTicket;

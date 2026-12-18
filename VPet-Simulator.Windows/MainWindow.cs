@@ -601,10 +601,12 @@ namespace VPet_Simulator.Windows
         public void ShowGallery(string? search = null)
         {
             winGallery ??= new winGallery(this);
-            winGallery.Show();
-            if (search == null) winGallery.RefreshList();
-            else winGallery.Search(search);
-            winGallery.Focus();
+            if (winGallery.WindowState == WindowState.Minimized)
+                winGallery.WindowState = WindowState.Normal;
+            if (search != null) winGallery.Search(search);
+            else if (winGallery.IsVisible) winGallery.RefreshList();
+            else winGallery.Show();
+            winGallery.Activate();
         }
         int lowstrengthAskCountFood = 20;
         int lowstrengthAskCountDrink = 20;
