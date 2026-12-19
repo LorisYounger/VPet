@@ -2921,16 +2921,22 @@ namespace VPet_Simulator.Windows
         /// 旅行桌宠想要旅行内容
         /// </summary>
         private async Task TravelShowAsync(int maxDelayMilliseconds)
-        {
+        {            
+            if (Set["dailydata"][(gint)"everytravel"] == DateTime.Now.DayOfYear)
+            {
+                return;
+            }
+            Set["dailydata"][(gint)"everytravel"] = DateTime.Now.DayOfYear;
             await Task.Delay(Function.Rnd.Next(10000, maxDelayMilliseconds)).ConfigureAwait(false);
             while (CloseConfirm && !Main.IsIdel)
             {
                 await Task.Delay(Function.Rnd.Next(5000, 60000)).ConfigureAwait(false);
-            }
+            }            
             if (!CloseConfirm)
             {
                 return;
             }
+            if (Core?.Save?.Level < 15) return;
             var rt = GetClickText("wanttravel");
             if (rt == null)
             {

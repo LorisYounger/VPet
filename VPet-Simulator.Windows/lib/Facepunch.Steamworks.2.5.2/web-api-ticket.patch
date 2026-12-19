@@ -1,0 +1,24 @@
+Facepunch.Steamworks 2.5.2 (https://github.com/Facepunch/Facepunch.Steamworks)
+GenerateAuthKey 对整个 AuthTicket.Data 做十六进制编码。按 Steam 回调的
+m_cubTicket (Ticket) 截取有效字节，保留票据末尾的 0，排除缓冲区中的无关数据。
+
+在上游提交 5a22fa22dd8e337e9fa55ce0d18c07c022262063 的根目录执行 (PowerShell)
+  git apply /path/to/web-api-ticket.patch
+  foreach ($arch in 'Win32','Win64','Posix') {
+    dotnet build "Facepunch.Steamworks/Facepunch.Steamworks.$arch.csproj" -c Release -p:TargetFrameworks=net6.0 -p:GeneratePackageOnBuild=false -p:EnableSourceControlManagerQueries=false -p:SourceRevisionId=5a22fa22dd8e337e9fa55ce0d18c07c022262063 -p:NuGetAudit=false -p:DebugType=none
+  }
+产物位于 Facepunch.Steamworks/bin/Release/net6.0/。Windows 版使用 Win32 和 Win64，
+多平台版使用 Win64 和 Posix。升级依赖时检查上游是否已按实际长度返回票据。
+
+diff --git a/Facepunch.Steamworks/SteamUser.cs b/Facepunch.Steamworks/SteamUser.cs
+--- a/Facepunch.Steamworks/SteamUser.cs
++++ b/Facepunch.Steamworks/SteamUser.cs
+@@ -412,6 +412,7 @@
+ 			void f( GetTicketForWebApiResponse_t t )
+ 			{
+ 				if ( t.AuthTicket != ticket.Handle ) return;
++				if ( t.Result == Result.OK )
++					ticket.Data = t.GubTicket[..t.Ticket];
+ 				result = t.Result;
+-				ticket.Data = t.GubTicket;
+ 			}
