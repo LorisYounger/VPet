@@ -121,9 +121,27 @@ namespace VPet_Simulator.Core
             }
             try
             {
+                using (var codec = SKCodec.Create(paths[0].FullName))
+                {
+                    var info = codec.Info;
+                    int w = info.Width;
+                    int h = info.Height;
+                    if (w > GraphCore!.Resolution)
+                    {
+                        w = GraphCore.Resolution;
+                        h = (int)(h * (GraphCore.Resolution / (double)info.Width));
+                    }
+                    if (paths.Length * w >= 60000)
+                    {//修复大长动画导致过长分辨率导致可能的报错
+                        w = 60000 / paths.Length;
+                        h = (int)(info.Height * (w / (double)info.Width));
+                    }
+                    FrameWidth = w;
+                    FrameHeight = h;
+                }
                 //新方法:加载大图片
                 //生成大文件加载非常慢,先看看有没有缓存能用
-                Path = System.IO.Path.Combine(GraphCore.CachePath, $"{GraphCore!.Resolution}_{Math.Abs(Sub.GetHashCode(path))}_{paths.Length}.png");
+                Path = System.IO.Path.Combine(GraphCore.CachePath, $"{GraphCore.Resolution}_{Math.Abs(Sub.GetHashCode(path))}_{paths.Length}.png");
                 var sem = GraphCore.SpriteSheetBuildLocks.GetOrAdd(Path, _ => new SemaphoreSlim(1, 1));
                 await sem.WaitAsync();
                 try
@@ -142,30 +160,8 @@ namespace VPet_Simulator.Core
                     }
                     if (!cacheValid)
                     {
-                        int w = 0;
-                        int h = 0;
-                        // Load the first image
-                        using (var firstImage = SKBitmap.Decode(paths[0].FullName))
-                        {
-                            w = firstImage.Width;
-                            h = firstImage.Height;
-
-                            // Adjust width and height based on resolution
-                            if (w > GraphCore.Resolution)
-                            {
-                                w = GraphCore.Resolution;
-                                h = (int)(h * (GraphCore.Resolution / (double)firstImage.Width));
-                            }
-
-                            if (paths.Length * w >= 60000)
-                            {//修复大长动画导致过长分辨率导致可能的报错
-                                w = 60000 / paths.Length;
-                                h = (int)(firstImage.Height * (w / (double)firstImage.Width));
-                            }
-                        }
-
-                        FrameWidth = w;
-                        FrameHeight = h;
+                        int w = FrameWidth;
+                        int h = FrameHeight;
 
                         // Create a new bitmap to draw on
                         using (var combinedBitmap = new SKBitmap(w * paths.Length, h))
@@ -207,24 +203,6 @@ namespace VPet_Simulator.Core
                 finally
                 {
                     sem.Release();
-                }
-                if (FrameWidth == 0 || FrameHeight == 0)
-                {
-                    using (var firstImage = SKBitmap.Decode(paths[0].FullName))
-                    {
-                        FrameWidth = firstImage.Width;
-                        FrameHeight = firstImage.Height;
-                        if (FrameWidth > GraphCore.Resolution)
-                        {
-                            FrameWidth = GraphCore.Resolution;
-                            FrameHeight = (int)(FrameHeight * (GraphCore.Resolution / (double)firstImage.Width));
-                        }
-                        if (paths.Length * FrameWidth >= 60000)
-                        {
-                            FrameWidth = 60000 / paths.Length;
-                            FrameHeight = (int)(firstImage.Height * (FrameWidth / (double)firstImage.Width));
-                        }
-                    }
                 }
 
                 FrameRects = new Int32Rect[paths.Length];
