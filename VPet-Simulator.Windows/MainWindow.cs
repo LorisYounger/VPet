@@ -2840,8 +2840,7 @@ namespace VPet_Simulator.Windows
                   {
                       travelDlcPhoto.Unlock(this);
                   }
-                  if (Set.DeBug)
-                      ActivityLogs.CollectionChanged += ActivityLogs_WriteFile;
+                  ActivityLogs.CollectionChanged += ActivityLogs_CollectionChanged;
               });
 
 
@@ -2858,32 +2857,58 @@ namespace VPet_Simulator.Windows
             //}
 
         }
-        public static object LogsLock = new object();
-        private void ActivityLogs_WriteFile(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs? e)
+        internal event Action<string>? ActivityLogText;
+        private bool logPending;
+
+        private void ActivityLogs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            if (e != null)
-                if (e.NewItems != null)
-                {
-                    List<string> sb = new List<string>();
-                    foreach (ActivityLog log in e.NewItems)
-                    {
-                        sb.Add(log.ToString(Main));
-                    }
-                    string logPath = ExtensionValue.BaseDirectory + $"\\Logs{PrefixSave}.txt";
-                    lock (LogsLock)
-                    {
-                        if (File.Exists(logPath) && new FileInfo(logPath).Length > 1024 * 1024)
-                        {
-                            var allLines = File.ReadAllLines(logPath);
-                            if (allLines.Length > 2000)
-                            {
-                                File.WriteAllLines(logPath, allLines.Skip(allLines.Length - 2000));
-                            }
-                        }
-                        File.AppendAllLines(logPath, sb);
-                    }
-                }
+            // InsertItem 已串行通知。只在调试或查看日志时合并一批，空闲时不轮询。
+            if (logPending || e.NewStartingIndex < 0 || (!Set.DeBug && ActivityLogText == null)) return;
+            logPending = true;
+            _ = FlushActivityLogsAsync(e.NewStartingIndex);
         }
+
+        public static object LogsLock = new object();
+        private async Task FlushActivityLogsAsync(int start)
+        {
+            var display = ActivityLogText;
+            await Task.Delay(200).ConfigureAwait(false);
+            ActivityLog[] logs;
+            lock (ActivityLogs)
+            {
+                logPending = false;
+                logs = ActivityLogs.Skip(start).ToArray();
+            }
+            bool debug = Set.DeBug;
+            // 重新打开的面板已加载历史，不能再追加上一次打开时的批次。
+            if (!ReferenceEquals(display, ActivityLogText)) display = null;
+            if (!debug && display == null) return;
+            string text = FormatActivityLogs(logs, debug);
+            if (text.Length == 0) return;
+            display?.Invoke(text);
+            if (!debug) return;
+            try
+            {
+                string logPath = ExtensionValue.BaseDirectory + $"\\Logs{PrefixSave}.txt";
+                lock (LogsLock)
+                {
+                    if (File.Exists(logPath) && new FileInfo(logPath).Length > 1024 * 1024)
+                    {
+                        var allLines = File.ReadAllLines(logPath);
+                        if (allLines.Length > 2000)
+                            File.WriteAllLines(logPath, allLines.Skip(allLines.Length - 2000));
+                    }
+                    File.AppendAllText(logPath, text + Environment.NewLine);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 调试日志被占用或不可写时跳过，不影响游戏和存档。
+            }
+        }
+
+        internal string FormatActivityLogs(ActivityLog[] logs, bool debug) =>
+            string.Join(Environment.NewLine, logs.Where(log => debug || !log.IsDebug).Select(log => log.ToString(Main)));
 
         private void everydaygift()
         {

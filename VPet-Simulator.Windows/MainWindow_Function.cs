@@ -920,6 +920,7 @@ public partial class MainWindow : IMainWindow
 
         var endTime = DateTime.Now.AddHours(time);
         var effects = new List<Buff.Effect>();
+        var active = Buff.Effects;
         foreach (var key in sourcekey.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct())
         {
             var template = BuffEffects.Find(effect => effect.SourceKey == key);
@@ -927,13 +928,15 @@ public partial class MainWindow : IMainWindow
 
             Buff.Effect? existing = null;
             int count = 0;
-            for (int i = 0; i < Buff.Effects.Count; i++)
+            lock (active)
             {
-                var effect = Buff.Effects[i];
-                if (effect.SourceKey != key) continue;
-                count++;
-                if (existing == null || effect.EndTime > existing.EndTime)
-                    existing = effect;
+                foreach (var effect in active)
+                {
+                    if (effect.SourceKey != key) continue;
+                    count++;
+                    if (existing == null || effect.EndTime > existing.EndTime)
+                        existing = effect;
+                }
             }
             if (existing != null && existing.EndTime >= endTime)
             {

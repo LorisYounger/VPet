@@ -347,7 +347,7 @@
             </Grid>
         </TabItem>
         <TabItem Header="{ll:Str 活动日志}">
-            <TextBox x:Name="tb_log" AcceptsReturn="True" AcceptsTab="True" IsReadOnly="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Visible" BorderThickness="0"
+            <TextBox x:Name="tb_log" IsVisibleChanged="Log_IsVisibleChanged" AcceptsReturn="True" AcceptsTab="True" IsReadOnly="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Visible" BorderThickness="0"
                     Background="Transparent" Foreground="{DynamicResource DARKPrimaryDarker}" TextWrapping="Wrap"
                     pu:ScrollViewerHelper.MouseWheelUnit="5" HorizontalContentAlignment="Left" />
         </TabItem>

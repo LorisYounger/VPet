@@ -298,7 +298,6 @@ namespace VPet_Simulator.Windows
                 if (mw.IsSteamUser)
                     cb_AgreeUpload.IsEnabled = true;
             }
-            Task.Run(Load_Log);
         }
 
         private void Statistics_StatisticChanged(Statistics sender, string name, SetObject? value)
@@ -420,7 +419,7 @@ namespace VPet_Simulator.Windows
         private void WindowX_Closed(object sender, EventArgs e)
         {
             mw.GameSavesData.Statistics!.StatisticChanged -= Statistics_StatisticChanged;
-            mw.ActivityLogs.CollectionChanged -= ActivityLogs_CollectionChanged;
+            mw.ActivityLogText -= AppendLog;
             mw.Windows.Remove(this);
         }
 
@@ -1089,40 +1088,32 @@ namespace VPet_Simulator.Windows
             lb_b_datetime.Content = "Shot on VPet - " + dtp_bdiy.SelectedDateTime?.ToShortDateString();
         }
 
-        private void Load_Log()
+        private async void Log_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            string text = "";
-            if (mw.Set.DeBug)
-                text = string.Join('\n', mw.ActivityLogs.Select(x => x.ToString(mw.Main)).ToList());
-            else
-                text = string.Join('\n', mw.ActivityLogs.Where(x => x.IsDebug == false).Select(x => x.ToString(mw.Main)).ToList());
-            Dispatcher.Invoke(() =>
+            if (!tb_log.IsVisible)
             {
-                if (!mw.Windows.Contains(this))
-                    return;
-                tb_log.Text = text;
-                mw.ActivityLogs.CollectionChanged += ActivityLogs_CollectionChanged;
+                mw.ActivityLogText -= AppendLog;
+                return;
+            }
+
+            mw.ActivityLogText += AppendLog;
+            bool debug = mw.Set.DeBug;
+            string text = await Task.Run(() =>
+            {
+                ActivityLog[] history;
+                lock (mw.ActivityLogs)
+                    history = mw.ActivityLogs.ToArray();
+                return mw.FormatActivityLogs(history, debug);
             });
+            if (tb_log.IsVisible) tb_log.Text = text;
         }
 
-        private void ActivityLogs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs? e)
+        private void AppendLog(string text)
         {
-            Dispatcher.BeginInvoke(new Action(() =>
+            Dispatcher.InvokeAsync(() =>
             {
-                if (!mw.Windows.Contains(this))
-                    return;
-                if (e != null)
-                    if (e.NewItems != null)
-                    {
-                        foreach (ActivityLog log in e.NewItems)
-                        {
-                            if (mw.Set.DeBug || log.IsDebug == false)
-                            {
-                                tb_log.AppendText("\n" + log.ToString(mw.Main));
-                            }
-                        }
-                    }
-            }));
+                if (tb_log.IsVisible) tb_log.AppendText(Environment.NewLine + text);
+            });
         }
     }
 }

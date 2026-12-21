@@ -32,7 +32,7 @@ public class Photo
         if (Enum.TryParse<PhotoType>(line[(gstr)"type"], true, out var tp))
             Type = tp;
         Name = line[(gstr)"name"]!;
-        Description = line[(gstr)"desc"]!;
+        Description = line[(gstr)"desc"] ?? string.Empty;
         var tags = line.Find("tags");
         if (tags != null)
             Tags = tags.GetInfos().ToList();
