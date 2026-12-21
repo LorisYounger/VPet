@@ -642,6 +642,7 @@ namespace VPet_Simulator.Windows
                         {
                             if (Items[i] is Food food && food.CanUse && food.Visibility && food.Count > 0
                                 && food.Health >= minHealth && food.Exp >= -10 && food.Likability >= 0
+                                && !food.IsDebuff
                                 && predicate(food))
                                 candidates.Add(food);
                         }
@@ -735,7 +736,8 @@ namespace VPet_Simulator.Windows
                 var candidates = new List<(Food item, int count)>();
                 foreach (var food in Foods)
                 {
-                    if (food.Type != type || food.Price < 2 || food.Health < minHealth || food.Exp < -10 || food.Likability < 0)
+                    if (food.Type != type || food.Price < 2 || food.Health < minHealth || food.Exp < -10 || food.Likability < 0
+                        || food.IsDebuff)
                         continue;
                     var recovery = type switch
                     {
