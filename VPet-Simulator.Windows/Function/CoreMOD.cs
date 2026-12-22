@@ -432,7 +432,9 @@ namespace VPet_Simulator.Windows
                                 foreach (Type entry in entries)
                                 {
                                     string fullName = entry.FullName!;
-                                    if (!fullName.Contains("modmaker", StringComparison.OrdinalIgnoreCase) && !fullName.Contains("dlc", StringComparison.OrdinalIgnoreCase))
+                                    if (!fullName.Contains("modmaker", StringComparison.OrdinalIgnoreCase)
+                                        && !fullName.Contains("dlc", StringComparison.OrdinalIgnoreCase)
+                                        && !fullName.StartsWith("VPet.TravelPet.", StringComparison.OrdinalIgnoreCase))
                                         App.MODType.Add(fullName);
                                     LoadPlug.Add(name, (entry, scannedFile.Hash));
                                     CreatePlugin(entry, mw);
