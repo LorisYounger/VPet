@@ -53,10 +53,10 @@ namespace VPet_Simulator.Windows.Interface
         }
 
         /// <summary>
-        /// 工作状态
+        /// 工作状态；为 null 时忽略工作状态限制
         /// </summary>
         [Line(IgnoreCase = true)]
-        public WorkingState State { get; set; } = WorkingState.Nomal;
+        public WorkingState? State { get; set; } = WorkingState.Nomal;
 
 
         /// <summary>
@@ -69,7 +69,7 @@ namespace VPet_Simulator.Windows.Interface
 
             if (string.IsNullOrWhiteSpace(Working))
             {
-                if (State != m.State)
+                if (State.HasValue && State.Value != m.State)
                     return false;
             }
             else

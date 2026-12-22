@@ -20,20 +20,34 @@ namespace VPet_Simulator.Windows.Interface;
 public partial class Item : NotifyPropertyChangedBase
 {
     /// <summary>
+    /// 获取物品类型的顶层主分类 (如 Food_Meal -> Food, TravelPet_Furniture -> TravelPet)
+    /// </summary>
+    public static string GetMainType(string itemType)
+    {
+        int idx = itemType.IndexOf('_');
+        return idx > 0 ? itemType[..idx] : itemType;
+    }
+
+    /// <summary>
+    /// 判断物品是否属于指定分类
+    /// </summary>
+    public bool IsType(string category)
+        => ItemType == category || (category.IndexOf('_') < 0 && GetMainType(ItemType) == category);
+
+    /// <summary>
     /// 创建物品方法
     /// </summary>
     /// <param name="data">物品数据</param>
     /// <returns>物品</returns>
     public static Item? CreateItem(IMainWindow imw, ILine data)
     {
-        if (Creators.ContainsKey(data[(gstr)"itemtype"] ?? ""))
+        string itemType = data[(gstr)"itemtype"] ?? "";
+        if (Creators.TryGetValue(itemType, out var creator)
+            || (itemType.IndexOf('_') > 0 && Creators.TryGetValue(GetMainType(itemType), out creator)))
         {
-            return Creators[data[(gstr)"itemtype"] ?? ""](imw, data);
+            return creator(imw, data);
         }
-        else
-        {
-            return LPSConvert.DeserializeObject<Item>(data);
-        }
+        return LPSConvert.DeserializeObject<Item>(data);
     }
 
     /// <summary>
@@ -54,15 +68,28 @@ public partial class Item : NotifyPropertyChangedBase
     /// </summary>
     public virtual void Use(IMainWindow imw)
     {
-        if (UseAction.ContainsKey(ItemType))
+        bool hasHandler = false;
+        if (UseAction.TryGetValue(ItemType, out var actions))
         {
-            foreach (var action in UseAction[ItemType])
+            hasHandler = true;
+            foreach (var action in actions)
             {
                 if (action(imw, this))
                     return;
             }
-            return;
         }
+        string mainType = GetMainType(ItemType);
+        if (mainType != ItemType && UseAction.TryGetValue(mainType, out var mainActions))
+        {
+            hasHandler = true;
+            foreach (var action in mainActions)
+            {
+                if (action(imw, this))
+                    return;
+            }
+        }
+        if (hasHandler)
+            return;
         MessageBoxX.Show("物品 {0} 使用失败".Translate(TranslateName), "该物品无法使用".Translate());
     }
 
@@ -86,6 +113,12 @@ public partial class Item : NotifyPropertyChangedBase
     public virtual Bitmap ImageSource { get; set; } = null!;
 
     /// <summary>
+    /// 图片名: 存档里的 "/null" 视作未指定
+    /// </summary>
+    protected string ImageName
+        => string.Equals(Image, "/null", StringComparison.Ordinal) ? Name : (Image ?? Name);
+
+    /// <summary>
     /// 图片的文件路径
     /// </summary>
     /// 跨平台: WPF 的 BitmapImage 自带 UriSource, Avalonia 的 Bitmap 没有, 统一契约要给 MOD 图片路径, 所以单独记一份
@@ -96,8 +129,16 @@ public partial class Item : NotifyPropertyChangedBase
     /// </summary>
     public virtual void LoadSource(IMainWindow imw)
     {
-        ImageSource = imw.ImageSources.FindImage(ItemType + "_" + (Image ?? Name), "food");
-        ImagePath = imw.ImageSources.FindSource(ItemType + "_" + (Image ?? Name)) ?? imw.ImageSources.FindSource("food");
+        string name = ImageName;
+        string key = ItemType + "_" + name;
+        if (imw.ImageSources.FindSource(key) == null)
+        {
+            string mainType = GetMainType(ItemType);
+            if (mainType != ItemType)
+                key = mainType + "_" + name;
+        }
+        ImageSource = imw.ImageSources.FindImage(key, "food");
+        ImagePath = imw.ImageSources.FindSource(key) ?? imw.ImageSources.FindSource("food");
     }
 
 }
