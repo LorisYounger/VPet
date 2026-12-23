@@ -18,7 +18,7 @@
     <Resource Include="icon.ico" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="LinePutScript" Version="1.11.9" />
+    <PackageReference Include="LinePutScript" Version="1.11.10" />
     <PackageReference Include="LinePutScript.Localization.WPF" Version="1.0.7" />
   </ItemGroup>
   <ItemGroup>

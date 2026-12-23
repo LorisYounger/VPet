@@ -66,7 +66,7 @@ namespace VPet_Simulator.Core
         /// <summary>
         /// 图像字典 动画名字->状态+动作->动画
         /// </summary>
-        public Dictionary<string, Dictionary<AnimatType, List<IGraph>>> GraphsList = new Dictionary<string, Dictionary<AnimatType, List<IGraph>>>();
+        public Dictionary<string, Dictionary<AnimatType, List<IGraph>>> GraphsList = new Dictionary<string, Dictionary<AnimatType, List<IGraph>>>(StringComparer.OrdinalIgnoreCase);
         /// <summary>
         /// 所有图像列表, 用于释放资源
         /// </summary>
@@ -89,7 +89,7 @@ namespace VPet_Simulator.Core
             {
                 if (!GraphsName.TryGetValue(graph.GraphInfo.Type, out var d2))
                 {
-                    d2 = new HashSet<string>();
+                    d2 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     GraphsName.Add(graph.GraphInfo.Type, d2);
                 }
                 d2.Add(graph.GraphInfo.Name);

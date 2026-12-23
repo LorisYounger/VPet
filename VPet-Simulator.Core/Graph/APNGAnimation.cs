@@ -53,8 +53,7 @@ namespace VPet_Simulator.Core
         private BitmapSource? SpriteSheetSource;
         private Int32Rect[]? FrameRects;
         private readonly object SpriteSheetLock = new object();
-        private BitmapSource? CurrentFrame;
-        private int CurrentFrameIndex = -1;
+        private CroppedBitmap?[]? CachedFrames;
         private volatile bool disposed;
         private readonly List<int> FrameDurations = new List<int>();
         private string SpriteSheetPath = string.Empty;
@@ -348,8 +347,6 @@ namespace VPet_Simulator.Core
                 if (disposed || FrameRects == null)
                     return null;
                 Touch();
-                if (CurrentFrameIndex == frameIndex)
-                    return CurrentFrame;
                 if (SpriteSheetSource == null)
                 {
                     var sheet = new BitmapImage();
@@ -361,10 +358,14 @@ namespace VPet_Simulator.Core
                     sheet.Freeze();
                     SpriteSheetSource = sheet;
                 }
-                var frame = new CroppedBitmap(SpriteSheetSource, FrameRects[frameIndex]);
-                frame.Freeze();
-                CurrentFrame = frame;
-                CurrentFrameIndex = frameIndex;
+                CachedFrames ??= new CroppedBitmap?[FrameRects.Length];
+                var frame = CachedFrames[frameIndex];
+                if (frame == null)
+                {
+                    frame = new CroppedBitmap(SpriteSheetSource, FrameRects[frameIndex]);
+                    frame.Freeze();
+                    CachedFrames[frameIndex] = frame;
+                }
                 return frame;
             }
         }
@@ -463,7 +464,7 @@ namespace VPet_Simulator.Core
             return c ^ 0xFFFFFFFFu;
         }
 
-        private void Play(FrameworkElement element, TaskControl control)
+        private void Play(FrameworkElement element, TaskControl control, bool keepFrames = false)
         {
             int index = 0;
             while (!disposed && ReferenceEquals(Control, control) && control.PlayState)
@@ -486,16 +487,12 @@ namespace VPet_Simulator.Core
                 }
                 else break;
             }
+            bool releaseFrames = !keepFrames || !control.PlayState;
             control.Type = TaskControl.ControlType.Status_Stoped;
             if (!disposed && ReferenceEquals(Control, control))
             {
-                lock (SpriteSheetLock)
-                {
-                    // Keep the last displayed frame, but release the animation's cache.
-                    CurrentFrame = null;
-                    CurrentFrameIndex = -1;
-                    SpriteSheetSource = null;
-                }
+                if (releaseFrames)
+                    CleanupIdleCache(long.MaxValue);
                 var endAction = control.EndAction;
                 control.EndAction = null;
                 endAction?.Invoke();
@@ -549,10 +546,9 @@ namespace VPet_Simulator.Core
             parant.Dispatcher.Invoke(() =>
             {
                 if (disposed) return;
-                if (parant.Tag == this)
+                if (parant.Tag == this && parant.Child is System.Windows.Controls.Image { Source: not null } target)
                 {
-                    var target = (System.Windows.Controls.Image)parant.Child;
-                    Task.Run(() => Play(target, newControl));
+                    Task.Run(() => Play(target, newControl, keepFrames: true));
                     return;
                 }
 
@@ -588,7 +584,7 @@ namespace VPet_Simulator.Core
                 img.Tag = this;
                 img.Source = GetFrameSource(0);
                 img.Width = 500;
-                Task.Run(() => Play(img, newControl));
+                Task.Run(() => Play(img, newControl, keepFrames: true));
             });
         }
 
@@ -600,8 +596,7 @@ namespace VPet_Simulator.Core
             {
                 if (Control?.PlayState == true || cleanTicks < Interlocked.Read(ref LastUseTimeTicks))
                     return;
-                CurrentFrame = null;
-                CurrentFrameIndex = -1;
+                CachedFrames = null;
                 SpriteSheetSource = null;
             }
         }
@@ -613,8 +608,7 @@ namespace VPet_Simulator.Core
             lock (SpriteSheetLock)
             {
                 IsReady = false;
-                CurrentFrame = null;
-                CurrentFrameIndex = -1;
+                CachedFrames = null;
                 SpriteSheetSource = null;
                 FrameRects = null;
             }

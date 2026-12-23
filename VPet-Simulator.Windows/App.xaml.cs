@@ -75,12 +75,19 @@ namespace VPet_Simulator.Windows
         HashSet<string> ErrorReport = new HashSet<string>();
         private void UnhandledException(Exception e, bool isFatality)
         {
+            // 仅跳过 WPF 输入事件路由中偶发的空处理器、已释放计时器。
+            if (!isFatality && e.StackTrace is string stack && stack.Contains("System.Windows.Input.InputManager.ProcessStagingArea(") &&
+                ((e is ArgumentNullException { ParamName: "handler" } && stack.Contains("System.Windows.EventRoute.Add(")) ||
+                 (e is ObjectDisposedException { ObjectName: "System.Timers.Timer" } && stack.Contains("System.Timers.Timer.Start(") &&
+                  stack.Contains("System.Windows.ReverseInheritProperty.FirePropertyChangeInAncestry("))))
+                return;
+
             var expt = e.ToString();
-            if (ErrorReport.Contains(expt))
+            if (!ErrorReport.Add(expt))
                 return;//防止重复报错
-            ErrorReport.Add(expt);
             if (expt.Contains("MainWindow.Close") || expt.Contains("System.Windows.Window.DragMove") ||
-                expt.Contains("winConsole"))
+                expt.Contains("winConsole") ||
+                (e is NullReferenceException && (expt.Contains("ItemAutomationPeer.GetAutomationIdCore") || expt.Contains("ItemAutomationPeer.GetNameCore"))))
                 return;
             else if ((!isFatality && MainWindow != null && ((MainWindow)MainWindow).GameSavesData?.GameSave != null &&
                 (((MainWindow)MainWindow).GameSavesData.GameSave.Money > int.MaxValue || ((MainWindow)MainWindow).GameSavesData.GameSave.Exp > int.MaxValue)

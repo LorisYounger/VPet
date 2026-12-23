@@ -13,7 +13,6 @@ bb_food#特殊商品总计花费:|
 0_strengthfood#饥饿为0:|
 100_all#满状态次数:|
 ill_nomoney#生病且没钱:|
-sleep_time#睡觉时间:|
 autobuy#自动购买次数:|
 bb_drink#饮料总计花费:|
 bb_drug_exp#药品总计经验:|

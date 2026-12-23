@@ -1,6 +1,7 @@
 ﻿using LinePutScript.Converter;
 using LinePutScript.Localization.WPF;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -54,6 +55,22 @@ namespace VPet_Simulator.Core
         /// 旅行状态的默认显示。其他动作正常播放，并在结束后通过 DisplayToNomal 返回这里。
         /// </summary>
         public Action? DisplayTravel { get; set; }
+        /// <summary>
+        /// 当前旅行地点名称（供 Steam Rich Presence 展示）
+        /// </summary>
+        public string? TravelName { get; set; }
+        /// <summary>
+        /// 当前旅行道具名称（供 Steam Rich Presence 展示）
+        /// </summary>
+        public string? TravelItem { get; set; }
+        /// <summary>
+        /// 当前所在小屋房间名称（供 Steam Rich Presence 展示）
+        /// </summary>
+        public string? RoomName { get; set; }
+        /// <summary>
+        /// 当前手动锚定的自定义状态/场景标签（不区分大小写，供 ClickText 与 MOD 匹配）
+        /// </summary>
+        public HashSet<string> StateTags { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>
         /// 尝试触发移动
         /// </summary>
@@ -259,7 +276,7 @@ namespace VPet_Simulator.Core
             }
         }
 
-        int looptimes;
+        public int looptimes;
         /// <summary>
         /// 显示待机情况 (只有符合条件的才会显示)
         /// </summary>
@@ -312,7 +329,20 @@ namespace VPet_Simulator.Core
             else
                 Display(graphname, AnimatType.B_Loop, DisplayBLoopingToNomal(loopLength));
         }
-
+        /// <summary>
+        /// 显示B循环+C循环+ToNomal
+        /// </summary>
+        public Action<string?> DisplayBLooping(int looplength, Action<string?>? EndAction) => (gn) => DisplayBLooping(gn, looplength, EndAction);
+        /// <summary>
+        /// 显示B循环+C循环+ToNomal
+        /// </summary>
+        public void DisplayBLooping(string? graphname, int loopLength, Action<string?>? EndAction)
+        {
+            if (Function.Rnd.Next(++looptimes) > loopLength)
+                EndAction?.Invoke(graphname);
+            else
+                Display(graphname, AnimatType.B_Loop, DisplayBLooping(loopLength, EndAction));
+        }
 
         /// <summary>
         /// 显示睡觉情况
@@ -555,12 +585,7 @@ namespace VPet_Simulator.Core
                 petgridcrlf = true;
                 if (PetGrid2Tag is IGraph ig)
                     ig.Stop(true);
-                Dispatcher.Invoke(() =>
-                {
-                    PetGrid.Visibility = Visibility.Visible;
-                    PetGrid2.Visibility = Visibility.Hidden;
-                });
-                graph.Run(PetGrid, EndAction);//(x) => PetGrid.Child = x
+                ShowExistingGraph(graph, PetGrid, PetGrid2, EndAction);
                 return;
             }
             else if (graph.Equals(PetGrid2Tag))
@@ -568,12 +593,7 @@ namespace VPet_Simulator.Core
                 petgridcrlf = false;
                 if (PetGridTag is IGraph ig)
                     ig.Stop(true);
-                Dispatcher.Invoke(() =>
-                {
-                    PetGrid2.Visibility = Visibility.Visible;
-                    PetGrid.Visibility = Visibility.Hidden;
-                });
-                graph.Run(PetGrid2, EndAction);
+                ShowExistingGraph(graph, PetGrid2, PetGrid, EndAction);
                 return;
             }
 
@@ -583,9 +603,8 @@ namespace VPet_Simulator.Core
                 (PetGridTag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                     PetGrid2.Visibility = Visibility.Visible;
-                    //PetGrid2.Tag = graph;
                 });
             }
             else
@@ -594,14 +613,30 @@ namespace VPet_Simulator.Core
                 (PetGrid2Tag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                     PetGrid.Visibility = Visibility.Visible;
-                    //PetGrid.Tag = graph;
                 });
             }
             petgridcrlf = !petgridcrlf;
             Task.Run(GC.Collect);
         }
+
+        private void ShowExistingGraph(IGraph graph, Decorator current, Decorator previous, Action? endAction)
+        {
+            bool prepareFirstFrame = graph is (PNGAnimation or APNGAnimation) && graph.IsReady;
+            if (prepareFirstFrame)
+                graph.Run(current, endAction);
+
+            Dispatcher.Invoke(() =>
+            {
+                current.Visibility = Visibility.Visible;
+                HidePetLayer(previous);
+            });
+
+            if (!prepareFirstFrame)
+                graph.Run(current, endAction);
+        }
+
         /// <summary>
         /// 查找可用与显示的Border (自动多层切换)
         /// </summary>
@@ -619,7 +654,7 @@ namespace VPet_Simulator.Core
                 Dispatcher.Invoke(() =>
                 {
                     PetGrid.Visibility = Visibility.Visible;
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                 });
                 return PetGrid;
             }
@@ -630,7 +665,7 @@ namespace VPet_Simulator.Core
                 Dispatcher.Invoke(() =>
                 {
                     PetGrid2.Visibility = Visibility.Visible;
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                 });
                 return PetGrid2;
             }
@@ -640,9 +675,8 @@ namespace VPet_Simulator.Core
                 (PetGridTag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid);
                     PetGrid2.Visibility = Visibility.Visible;
-                    //PetGrid2.Tag = graph;
                 });
                 petgridcrlf = !petgridcrlf;
                 Task.Run(GC.Collect);
@@ -653,15 +687,25 @@ namespace VPet_Simulator.Core
                 (PetGrid2Tag as IGraph)?.Stop(true);
                 Dispatcher.Invoke(() =>
                 {
-                    PetGrid2.Visibility = Visibility.Hidden;
+                    HidePetLayer(PetGrid2);
                     PetGrid.Visibility = Visibility.Visible;
-                    //PetGrid.Tag = graph;
                 });
                 petgridcrlf = !petgridcrlf;
                 Task.Run(GC.Collect);
                 return PetGrid;
             }
 
+        }
+
+        private static void HidePetLayer(Decorator layer)
+        {
+            layer.Visibility = Visibility.Hidden;
+            if (layer.Tag is not IGraph graph || graph is not (PNGAnimation or APNGAnimation))
+                return;
+
+            if (layer.Child is Image image)
+                image.Source = null;
+            graph.CleanupIdleCache(long.MaxValue);
         }
 
 

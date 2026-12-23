@@ -13,3 +13,6 @@ al_petsay#{name} says: {0}:|
 al_hostsay#{hostname} says: {0}:|
 al_take_item#{hostname} used {0} on {name}.:|
 al_console#console: {0}:|
+al_touch_head#{hostname} patted {name}'s head.:|
+al_touch_body#{hostname} touched {name}'s body.:|
+al_pinch#{hostname} pinched {name}'s cheek.:|

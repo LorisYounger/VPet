@@ -41,7 +41,7 @@ namespace VPet_Simulator.Windows
             if (!AllowChange)
                 return;
 
-            nibuytimes.Maximum = Math.Max(2, mw.Core.Save!.StrengthMax / 100);
+            nibuytimes.Maximum = mw.MaxPurchaseQuantity;
             nibuytimes.Value = mw.GameSavesData["betterbuysetting"].GetInt("double", 1);
 
             showeatanm = true;//逃出
@@ -87,6 +87,7 @@ namespace VPet_Simulator.Windows
             }
 
             Show();
+            Activate();
         }
         public void OrderItemSource(Food.FoodType type, int sortrule, bool sortasc, string? searchtext = null)
         {
@@ -96,7 +97,7 @@ namespace VPet_Simulator.Windows
                 switch (type)
                 {
                     case Food.FoodType.Food:
-                        foods = mw.Foods;
+                        foods = new List<Food>(mw.Foods);
                         break;
                     case Food.FoodType.Star:
                         //List<Food> lf = new List<Food>();
@@ -217,48 +218,98 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public bool showeatanm = true;
 
-        private void BtnBuy_Click(object sender, RoutedEventArgs e)
+        private int PurchaseItem(Food item, int buyTimes, bool useImmediately)
         {
-            var Button = sender as Button;
-            var item = Button!.DataContext as Food;
-            //看是什么模式
-            if (mw.Set.EnableFunction)
-            {//$1000以内的食物允许赊账
-                for (int i = 0; i < (int)(nibuytimes.Value ?? 0); i++)
-                {
-                    if ((item!.Price >= 1000 || item.Exp >= 1000) && item.Price >= mw.Core.Save!.Money)
-                    {//买不起
-                        MessageBoxX.Show("您没有足够金钱来购买 {0}\n您需要 {1:f2} 金钱来购买\n您当前 {2:f2} 拥有金钱"
-                            .Translate(item.TranslateName, item.Price, mw.Core.Save!.Money)
-                            , "金钱不足".Translate());
-                        return;
-                    }
-                    //看看是否超模
-                    if (mw.HashCheck && item.IsOverLoad())
-                    {
-                        if (MessageBoxX.Show("当前食物/物品属性超模,是否继续使用?\n使用超模食物可能会导致游戏发生不可预料的错误\n使用超模食物不影响大部分成就解锁\n本物品推荐价格为{0:f0}"
-                            .Translate(item.RealPrice), "超模食物/物品使用提醒".Translate(), MessageBoxButton.YesNo) != MessageBoxResult.Yes)
-                        {
-                            return;
-                        }
-                        mw.HashCheck = false;
-                    }
-                    mw.Core.Save!.Money -= item.Price;
-                    mw.TakeItem(item);
+            if (!mw.Set.EnableFunction)
+                return buyTimes;
+
+            int bought = 0;
+            //$1000以内且直接使用的食物允许赊账，购买进背包不允许赊账
+            for (int i = 0; i < buyTimes; i++)
+            {
+                if ((!useImmediately || item.Price >= 1000 || item.Exp >= 1000) && item.Price > mw.Core.Save!.Money)
+                {//买不起
+                    MessageBoxX.Show("您没有足够金钱来购买 {0}\n您需要 {1:f2} 金钱来购买\n您当前 {2:f2} 拥有金钱"
+                        .Translate(item.TranslateName, item.Price, mw.Core.Save!.Money)
+                        , "金钱不足".Translate());
+                    break;
                 }
-                mw.TakeItemHandle(item!, (int)(nibuytimes.Value ?? 0), "betterbuy");
+                //看看是否超模
+                if (mw.HashCheck && item.IsOverLoad())
+                {
+                    if (MessageBoxX.Show("当前食物/物品属性超模,是否继续使用?\n使用超模食物可能会导致游戏发生不可预料的错误\n使用超模食物不影响大部分成就解锁\n本物品推荐价格为{0:f0}"
+                        .Translate(item.RealPrice), "超模食物/物品使用提醒".Translate(), MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                    {
+                        break;
+                    }
+                    mw.HashCheck = false;
+                }
+                mw.Core.Save!.Money -= item.Price;
+                bought++;
+                if (useImmediately)
+                    mw.TakeItem(item);
             }
+            return bought;
+        }
 
-            mw.DisplayFoodAnimation(item!.GetGraph(), item.ImageSource);
-
-            if (!_puswitch!.IsChecked ?? false)
+        private void FinishPurchase(bool canAutoClose)
+        {
+            if (canAutoClose && (!_puswitch!.IsChecked ?? false))
             {
                 TryClose();
             }
-            else
+            else if (rMoney != null)
             {
-                rMoney!.Text = mw.Core.Save!.Money.ToString("f2");
+                rMoney.Text = mw.Core.Save!.Money.ToString("f2");
             }
+        }
+
+        private void BtnUse_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as Button)?.DataContext is not Food item)
+                return;
+            int buyTimes = (int)(nibuytimes.Value ?? 0);
+            if (buyTimes <= 0)
+                return;
+
+            int bought = PurchaseItem(item, buyTimes, useImmediately: true);
+            if (mw.Set.EnableFunction)
+            {
+                if (bought <= 0)
+                    return;
+                mw.TakeItemHandle(item, bought, "betterbuy");
+            }
+
+            mw.DisplayFoodAnimation(item.GetGraph(), item.ImageSource);
+            FinishPurchase(bought == buyTimes);
+        }
+
+        private void BtnBuy_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as Button)?.DataContext is not Food item)
+                return;
+            int buyTimes = (int)(nibuytimes.Value ?? 0);
+            if (buyTimes <= 0)
+                return;
+
+            int bought = PurchaseItem(item, buyTimes, useImmediately: false);
+            if (bought <= 0)
+                return;
+
+            var boughtItem = item.Clone();
+            boughtItem.Count = bought;
+            mw.ItemsAdd(boughtItem);
+            if (mw.Set.EnableFunction)
+                mw.TakeItemHandle(item, bought, "betterbuy");
+            if (mw.winInventory is { IsVisible: true })
+                mw.winInventory.UpdateList();
+
+            FinishPurchase(bought == buyTimes);
+            if (IsVisible)
+                Toast(message: "购买物品已放入背包".Translate() + $": {item.TranslateName} x{bought}",
+                    icon: MessageBoxIcon.Success, durationMs: 2500);
+            else
+                mw.Main.LabelDisplayShow("购买物品已放入背包".Translate() + $"\n{item.TranslateName} x{bought}", 3000);
         }
 
         private void BtnSearch_Click(object sender, RoutedEventArgs e)

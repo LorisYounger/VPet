@@ -49,8 +49,7 @@ namespace VPet_Simulator.Core
         private BitmapSource? SpriteSheetSource;
         private Int32Rect[]? FrameRects;
         private readonly object SpriteSheetLock = new object();
-        private BitmapSource? CurrentFrame;
-        private int CurrentFrameIndex = -1;
+        private CroppedBitmap?[]? CachedFrames;
         private volatile bool disposed;
         private int FrameWidth;
         private int FrameHeight;
@@ -122,9 +121,27 @@ namespace VPet_Simulator.Core
             }
             try
             {
+                using (var codec = SKCodec.Create(paths[0].FullName))
+                {
+                    var info = codec.Info;
+                    int w = info.Width;
+                    int h = info.Height;
+                    if (w > GraphCore!.Resolution)
+                    {
+                        w = GraphCore.Resolution;
+                        h = (int)(h * (GraphCore.Resolution / (double)info.Width));
+                    }
+                    if (paths.Length * w >= 60000)
+                    {//修复大长动画导致过长分辨率导致可能的报错
+                        w = 60000 / paths.Length;
+                        h = (int)(info.Height * (w / (double)info.Width));
+                    }
+                    FrameWidth = w;
+                    FrameHeight = h;
+                }
                 //新方法:加载大图片
                 //生成大文件加载非常慢,先看看有没有缓存能用
-                Path = System.IO.Path.Combine(GraphCore.CachePath, $"{GraphCore!.Resolution}_{Math.Abs(Sub.GetHashCode(path))}_{paths.Length}.png");
+                Path = System.IO.Path.Combine(GraphCore.CachePath, $"{GraphCore.Resolution}_{Math.Abs(Sub.GetHashCode(path))}_{paths.Length}.png");
                 var sem = GraphCore.SpriteSheetBuildLocks.GetOrAdd(Path, _ => new SemaphoreSlim(1, 1));
                 await sem.WaitAsync();
                 try
@@ -143,30 +160,8 @@ namespace VPet_Simulator.Core
                     }
                     if (!cacheValid)
                     {
-                        int w = 0;
-                        int h = 0;
-                        // Load the first image
-                        using (var firstImage = SKBitmap.Decode(paths[0].FullName))
-                        {
-                            w = firstImage.Width;
-                            h = firstImage.Height;
-
-                            // Adjust width and height based on resolution
-                            if (w > GraphCore.Resolution)
-                            {
-                                w = GraphCore.Resolution;
-                                h = (int)(h * (GraphCore.Resolution / (double)firstImage.Width));
-                            }
-
-                            if (paths.Length * w >= 60000)
-                            {//修复大长动画导致过长分辨率导致可能的报错
-                                w = 60000 / paths.Length;
-                                h = (int)(firstImage.Height * (w / (double)firstImage.Width));
-                            }
-                        }
-
-                        FrameWidth = w;
-                        FrameHeight = h;
+                        int w = FrameWidth;
+                        int h = FrameHeight;
 
                         // Create a new bitmap to draw on
                         using (var combinedBitmap = new SKBitmap(w * paths.Length, h))
@@ -208,24 +203,6 @@ namespace VPet_Simulator.Core
                 finally
                 {
                     sem.Release();
-                }
-                if (FrameWidth == 0 || FrameHeight == 0)
-                {
-                    using (var firstImage = SKBitmap.Decode(paths[0].FullName))
-                    {
-                        FrameWidth = firstImage.Width;
-                        FrameHeight = firstImage.Height;
-                        if (FrameWidth > GraphCore.Resolution)
-                        {
-                            FrameWidth = GraphCore.Resolution;
-                            FrameHeight = (int)(FrameHeight * (GraphCore.Resolution / (double)firstImage.Width));
-                        }
-                        if (paths.Length * FrameWidth >= 60000)
-                        {
-                            FrameWidth = 60000 / paths.Length;
-                            FrameHeight = (int)(firstImage.Height * (FrameWidth / (double)firstImage.Width));
-                        }
-                    }
                 }
 
                 FrameRects = new Int32Rect[paths.Length];
@@ -278,7 +255,9 @@ namespace VPet_Simulator.Core
             /// </summary>
             /// <param name="Control">动画控制</param>
             /// <param name="This">显示的图层</param>
-            public void Run(FrameworkElement This, TaskControl Control)
+            public void Run(FrameworkElement This, TaskControl Control) => Run(This, Control, keepFrames: false);
+
+            internal void Run(FrameworkElement This, TaskControl Control, bool keepFrames)
             {
                 int index = FrameIndex;
                 while (!parent.disposed && ReferenceEquals(parent.Control, Control) && Control.PlayState)
@@ -304,17 +283,12 @@ namespace VPet_Simulator.Core
                     }
                     else break;
                 }
+                bool releaseFrames = !keepFrames || !Control.PlayState;
                 Control.Type = TaskControl.ControlType.Status_Stoped;
                 if (!parent.disposed && ReferenceEquals(parent.Control, Control))
                 {
-                    lock (parent.SpriteSheetLock)
-                    {
-                        // The displayed Image keeps its last frame; stopped animations
-                        // need not retain another reference to the entire sprite sheet.
-                        parent.CurrentFrame = null;
-                        parent.CurrentFrameIndex = -1;
-                        parent.SpriteSheetSource = null;
-                    }
+                    if (releaseFrames)
+                        parent.CleanupIdleCache(long.MaxValue);
                     var endAction = Control.EndAction;
                     Control.EndAction = null;
                     endAction?.Invoke();
@@ -343,10 +317,9 @@ namespace VPet_Simulator.Core
             parant.Dispatcher.Invoke(() =>
             {
                 if (disposed) return;
-                if (parant.Tag == this)
+                if (parant.Tag == this && parant.Child is System.Windows.Controls.Image { Source: not null } target)
                 {
-                    var target = (System.Windows.Controls.Image)parant.Child;
-                    Task.Run(() => Animations[0].Run(target, NEWControl));
+                    Task.Run(() => Animations[0].Run(target, NEWControl, keepFrames: true));
                     return;
                 }
                 System.Windows.Controls.Image img;
@@ -381,7 +354,7 @@ namespace VPet_Simulator.Core
                 img.Tag = this;
                 img.Source = GetFrameSource(0);
                 img.Width = 500;
-                Task.Run(() => Animations[0].Run(img, NEWControl));
+                Task.Run(() => Animations[0].Run(img, NEWControl, keepFrames: true));
             });
         }
         /// <summary>
@@ -423,8 +396,6 @@ namespace VPet_Simulator.Core
                 if (disposed || FrameRects == null)
                     return null;
                 Touch();
-                if (CurrentFrameIndex == frameIndex)
-                    return CurrentFrame;
                 if (SpriteSheetSource == null)
                 {
                     var sheet = new BitmapImage();
@@ -436,10 +407,14 @@ namespace VPet_Simulator.Core
                     sheet.Freeze();
                     SpriteSheetSource = sheet;
                 }
-                var frame = new CroppedBitmap(SpriteSheetSource, FrameRects[frameIndex]);
-                frame.Freeze();
-                CurrentFrame = frame;
-                CurrentFrameIndex = frameIndex;
+                CachedFrames ??= new CroppedBitmap?[FrameRects.Length];
+                var frame = CachedFrames[frameIndex];
+                if (frame == null)
+                {
+                    frame = new CroppedBitmap(SpriteSheetSource, FrameRects[frameIndex]);
+                    frame.Freeze();
+                    CachedFrames[frameIndex] = frame;
+                }
                 return frame;
             }
         }
@@ -453,8 +428,7 @@ namespace VPet_Simulator.Core
             {
                 if (Control?.PlayState == true || cleanTicks < Interlocked.Read(ref LastUseTimeTicks))
                     return;
-                CurrentFrame = null;
-                CurrentFrameIndex = -1;
+                CachedFrames = null;
                 SpriteSheetSource = null;
             }
         }
@@ -466,8 +440,7 @@ namespace VPet_Simulator.Core
             lock (SpriteSheetLock)
             {
                 IsReady = false;
-                CurrentFrame = null;
-                CurrentFrameIndex = -1;
+                CachedFrames = null;
                 SpriteSheetSource = null;
                 FrameRects = null;
             }

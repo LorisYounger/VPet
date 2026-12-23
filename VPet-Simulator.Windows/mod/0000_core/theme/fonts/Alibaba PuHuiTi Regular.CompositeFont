@@ -1,0 +1,10 @@
+<FontFamily xmlns="http://schemas.microsoft.com/winfx/2006/xaml/composite-font"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <FontFamily.FamilyNames>
+        <sys:String x:Key="en-us">Alibaba PuHuiTi Regular</sys:String>
+    </FontFamily.FamilyNames>
+    <FontFamily.FamilyMaps>
+        <FontFamilyMap Target="./#Alibaba PuHuiTi 3.0 55 Regular" />
+    </FontFamily.FamilyMaps>
+</FontFamily>

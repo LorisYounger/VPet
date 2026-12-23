@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008" Foreground="{StaticResource PrimaryText}"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:pu="https://opensource.panuon.com/wpf-ui" xmlns:local="clr-namespace:VPet_Simulator.Windows"
+        xmlns:iface="clr-namespace:VPet_Simulator.Windows.Interface;assembly=VPet-Simulator.Windows.Interface"
         mc:Ignorable="d" Height="{ll:Dbe BetterBuyHeight_550, DefValue=550}"
         Width="{ll:Dbe BetterBuyWidth_800, DefValue=800}" FontSize="14" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PrimaryLighter}" pu:WindowXCaption.Height="45"
@@ -91,7 +92,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition />
                             </Grid.ColumnDefinitions>
-                            <Border Margin="25,0,0,0" Width="{Binding ActualHeight, ElementName=BdrImage}" />
+                            <Border Margin="20,0,0,0" Width="{Binding ActualHeight, ElementName=BdrImage}" />
                             <TextBlock Grid.ColumnSpan="2" Margin="10,7,0,0" FontWeight="Bold"
                                     TextTrimming="CharacterEllipsis" FontSize="18" Text="{Binding TranslateName}" />
                             <Grid Grid.Column="1" Margin="0,40,0,10">
@@ -130,10 +131,18 @@
                                                 Click="RbtnIncrease_Click" />
                                     </StackPanel>
                                 </Border>-->
-                                <Button Grid.Row="4" Margin="0,7,0,0" Padding="7,5" Cursor="Hand"
-                                        HorizontalAlignment="Left" pu:ButtonHelper.Icon="&#xF11A;"
-                                        Style="{DynamicResource ThemedButtonStyle}" Content="{ll:Str 购买}"
-                                        Click="BtnBuy_Click" />
+                                <Viewbox Grid.Row="4" Margin="0,7,8,0" HorizontalAlignment="Left" StretchDirection="DownOnly">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="BtnUse" Margin="0,0,6,0" Padding="7,5" Cursor="Hand"
+                                                pu:ButtonHelper.Icon="&#xEC0A;"
+                                                Style="{DynamicResource ThemedButtonStyle}" Content="{ll:Str 使用}"
+                                                Click="BtnUse_Click" />
+                                        <Button Padding="7,5" Cursor="Hand"
+                                                pu:ButtonHelper.Icon="&#xF11A;"
+                                                Style="{DynamicResource ThemedButtonStyle}" Content="{ll:Str 购买}"
+                                                Click="BtnBuy_Click" />
+                                    </StackPanel>
+                                </Viewbox>
                             </Grid>
                         </Grid>
                     </Border>
@@ -192,8 +201,9 @@
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
                     <Border x:Name="BdrImage" Margin="10,35,0,10" CornerRadius="5"
+                            Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
                             Visibility="{Binding IsChecked,Converter={x:Static pu:Converters.TrueToCollapseConverter}, ElementName=TbtnDetail}">
-                        <Image Source="{Binding ImageSource}" Stretch="UniformToFill" />
+                        <Image Source="{Binding ImageSource}" Stretch="Uniform" />
                     </Border>
                     <ToggleButton x:Name="TbtnStar" Grid.ColumnSpan="2" Margin="0,5,32,0" HorizontalAlignment="Right"
                             VerticalAlignment="Top" Width="30" Height="30" Style="{StaticResource FavoriteToggleButtonStyle}" ToolTip="{ll:Str 收藏食物}" pu:ToggleButtonHelper.CheckedContent="&#xF186;"
@@ -209,6 +219,32 @@
                             Content="&#xEF3E;" />
                 </Grid>
             </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Meal}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xF082;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 食用}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Drink}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xEC06;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 饮用}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Drug}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xEB37;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 服用}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Gift}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xEDB9;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 赠送}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Snack}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xF67C;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 食用}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="{x:Static iface:Food+FoodType.Functional}">
+                    <Setter TargetName="BtnUse" Property="pu:ButtonHelper.Icon" Value="&#xED9F;" />
+                    <Setter TargetName="BtnUse" Property="Content" Value="{ll:Str 使用}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
             <!--<DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Discount}" Value="100">
                     <Setter TargetName="TxtPrice" Property="Foreground" Value="{DynamicResource DARKPrimary}" />
@@ -285,7 +321,7 @@
             <ItemsControl x:Name="IcCommodity" SizeChanged="AutoUniformGrid_SizeChanged">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <local:AutoUniformGrid VerticalAlignment="Top" ItemsMinWidth="250"
+                        <local:AutoUniformGrid VerticalAlignment="Top" ItemsMinWidth="275"
                                 Changed="AutoUniformGrid_Changed" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>

@@ -23,8 +23,12 @@
                     TextWrapping="WrapWithOverflow" PreviewKeyDown="tbTalk_KeyDown"
                     InputMethod.IsInputMethodEnabled="True" />
             <Button x:Name="btnSend" Style="{StaticResource SecondaryButtonStyle}" Content="{ll:Str '发送'}" BorderThickness="2" Grid.Column="2"
-                    BorderBrush="{DynamicResource DARKPrimaryDarker}" FontSize="30" ToolTip="{ll:Str '按 Ctrl+Enter 发送'}"
-                    Click="Send_Click" x:FieldModifier="public" />
+                    BorderBrush="{DynamicResource DARKPrimaryDarker}" FontSize="30" ToolTipOpening="btnSend_ToolTipOpening"
+                    Click="Send_Click" x:FieldModifier="public">
+                <Button.ToolTip>
+                    <TextBlock x:Name="SendShortcutText" />
+                </Button.ToolTip>
+            </Button>
             <Grid x:Name="PublicGrid" Grid.Row="2" Grid.ColumnSpan="3" x:FieldModifier="public" />
         </Grid>
     </Border>

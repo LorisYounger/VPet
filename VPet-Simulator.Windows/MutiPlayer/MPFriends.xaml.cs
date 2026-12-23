@@ -41,12 +41,7 @@ public partial class MPFriends : WindowX, IMPFriend
     public ILine OnMod { get; set; } = null!;
 
     public string SetPetGraph { get; set; } = string.Empty;
-    public bool IsOnMod(string ModName)
-    {
-        if (CoreMOD.OnModDefList.Contains(ModName))
-            return true;
-        return OnMod.Find(ModName.ToLowerInvariant()) != null;
-    }
+    public bool IsOnMod(string ModName) => ModName == "Core" || OnMod.Contains(ModName.ToLowerInvariant());
     public bool NOTouch { get; set; } = false;
     public new string Name => friend.Name;
 
@@ -427,6 +422,13 @@ public partial class MPFriends : WindowX, IMPFriend
             Main.PlayVoiceVolume = mw.Set.VoiceVolume;
 
             DisplayGrid.Child = Main;
+            // 桌宠真正挂载并完成布局后再按真实 MGrid 尺寸校正一次边界
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!IsLoaded || !IsVisible)
+                    return;
+                (Core?.Controller as MPController)?.EnsureWindowInBounds();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
 
             //Main.SetMoveMode(mf.Set.AllowMove, mf.Set.SmartMove, mf.Set.SmartMoveInterval * 1000);
             //Main.SetLogicInterval(1500);
@@ -778,7 +780,16 @@ public partial class MPFriends : WindowX, IMPFriend
             return;
         Dispatcher.BeginInvoke(new Action(() =>
         {
+            if (!IsLoaded || !IsVisible)
+                return;
             (Core?.Controller as MPController)?.EnsureWindowInBounds();
+            if (Main != null && (Main.DisplayType.Type == GraphType.SideHide_Left_Main
+                || Main.DisplayType.Type == GraphType.SideHide_Left_Rise
+                || Main.DisplayType.Type == GraphType.SideHide_Right_Main
+                || Main.DisplayType.Type == GraphType.SideHide_Right_Rise))
+            {
+                Main.DisplayToNomal();
+            }
         }));
     }
 

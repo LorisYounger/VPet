@@ -41,6 +41,10 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         public uint SteamAuthorID { get; }
         /// <summary>
+        /// 当前 Steam AppId（正式版 1920960，Demo 2293870，未连接 Steam 为 0）
+        /// </summary>
+        public uint SteamAppId { get; }
+        /// <summary>
         /// 游戏设置
         /// </summary>
         ISetting Set { get; }
@@ -113,6 +117,15 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         /// <returns>说话内容</returns>
         ClickText? GetClickText();
+        /// <summary>
+        /// 按用途分组获取符合当前状态的说话文本
+        /// </summary>
+        /// <param name="group">用途: null 表示默认点击池；"*" 表示任意分组；</param>
+        ClickText? GetClickText(string? group);
+        /// <summary>
+        /// 说出指定的 ClickText 并结算其数值与统计效果
+        /// </summary>
+        void SayClickText(ClickText text, bool useTalkBox = false);
         /// <summary>
         /// 所有照片
         /// </summary>
@@ -252,6 +265,10 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         List<DirectoryInfo> MODPath { get; }
         /// <summary>
+        /// 刷新工作收藏菜单并返回当前收藏列表。请在 UI 线程调用。
+        /// </summary>
+        List<GraphHelper.Work> RefreshWorkStarMenus();
+        /// <summary>
         /// 日程表
         /// </summary>
         ScheduleTask ScheduleTask { get; }
@@ -277,8 +294,19 @@ namespace VPet_Simulator.Windows.Interface
         /// <summary>
         /// 获取当前 Steam 会话的十六进制 Web API 票证(仅用于LB相关服务验证)
         /// </summary>
+        /// <param name="forceRefresh">为 true 时释放并重新申请票证</param>
         /// <returns>Web API 票证；失败或非 Steam 用户返回空字符串。</returns>
-        Task<string> GenerateAuthKey();
+        Task<string> GenerateAuthKey(bool forceRefresh = false);
+
+        /// <summary>
+        /// 获取当前 Steam 账号的好友 SteamID64 列表；非 Steam 用户返回空集合
+        /// </summary>
+        IReadOnlyList<ulong> GetSteamFriendIds();
+
+        /// <summary>
+        /// 事件:购买或使用物品
+        /// </summary>
+        event Action<Food, int, string>? Event_TakeItemHandle;
 
         /// <summary>
         /// 呼叫事件 Event_TakeItemHandle
@@ -304,8 +332,8 @@ namespace VPet_Simulator.Windows.Interface
         /// <param name="item">物品</param>
         public void ItemsAdd(Item item);
 
-        /// <summary>在物品栏选择物品。关闭窗口返回 null，确认后返回所选库存条目。</summary>
-        List<Item>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null);
+        /// <summary>在物品栏选择物品及其数量。关闭窗口返回 null，确认后返回所选库存条目与对应数量。</summary>
+        Dictionary<Item, int>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null);
         /// <summary>
         /// 上次吃食物的时间
         /// </summary>

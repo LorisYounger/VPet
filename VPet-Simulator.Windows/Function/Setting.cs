@@ -38,6 +38,8 @@ namespace VPet_Simulator.Windows
             enablefunction = !this["gameconfig"].GetBool("nofunction");
             autobuy = this["gameconfig"].GetBool("autobuy");
             autogift = this["gameconfig"].GetBool("autogift");
+            autoeatinventory = this["gameconfig"].GetBool("autoeatinventory");
+            autogiftinventory = this["gameconfig"].GetBool("autogiftinventory");
             autochangewindow = this["gameconfig"].GetBool("autochangewindow");
             this.mw = mw;
         }
@@ -451,6 +453,32 @@ namespace VPet_Simulator.Windows
                 this["gameconfig"].SetBool("autogift", value);
             }
         }
+        bool autoeatinventory;
+        /// <summary>
+        /// 允许桌宠自动食用物品栏的食物
+        /// </summary>
+        public bool AutoEatInventory
+        {
+            get => autoeatinventory;
+            set
+            {
+                autoeatinventory = value;
+                this["gameconfig"].SetBool("autoeatinventory", value);
+            }
+        }
+        bool autogiftinventory;
+        /// <summary>
+        /// 允许桌宠自动使用物品栏的礼物
+        /// </summary>
+        public bool AutoGiftInventory
+        {
+            get => autogiftinventory;
+            set
+            {
+                autogiftinventory = value;
+                this["gameconfig"].SetBool("autogiftinventory", value);
+            }
+        }
         /// <summary>
         /// 在任务切换器(Alt+Tab)中隐藏窗口
         /// </summary>
@@ -512,6 +540,8 @@ namespace VPet_Simulator.Windows
             }
             set
             {
+                if (string.IsNullOrEmpty(value) && FindLine("movearea") == null)
+                    return;
                 var line = FindorAddLine("movearea");
                 line.SetString("screen", value ?? string.Empty);
             }
@@ -599,7 +629,7 @@ namespace VPet_Simulator.Windows
 
         public void SetTopMost(bool topMost)
         {
-            TopMost = true;
+            TopMost = topMost;
             mw.Topmost = topMost;
         }
 
@@ -639,14 +669,11 @@ namespace VPet_Simulator.Windows
         public void SetEnableFunction(bool enableFunction)
         {
             EnableFunction = enableFunction;
-            if (!enableFunction)
+            if (!enableFunction && mw.Main.State is not (Main.WorkingState.Nomal or Main.WorkingState.Travel))
             {
-                if (mw.Main.State != Main.WorkingState.Nomal)
-                {
-                    if(mw.Main.WorkTimer != null)
+                if (mw.Main.WorkTimer != null)
                     mw.Main.WorkTimer.Visibility = Visibility.Collapsed;
-                    mw.Main.State = Main.WorkingState.Nomal;
-                }
+                mw.Main.State = Main.WorkingState.Nomal;
             }
         }
 

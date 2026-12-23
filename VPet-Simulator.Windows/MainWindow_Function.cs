@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -25,8 +24,10 @@ namespace VPet_Simulator.Windows;
 // 一些桌宠功能的实现函数
 public partial class MainWindow : IMainWindow
 {
-    public List<Item>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null)
+    public Dictionary<Item, int>? SelectInventoryItems(Window owner, string? category, bool multiple, Predicate<Item>? filter = null)
     {
+        if (winBetterBuy is { IsVisible: true })
+            winBetterBuy.TryClose();
         var picker = new winInventory(this, category, multiple, filter) { Owner = owner };
         return picker.ShowDialog() == true ? picker.SelectedItems : null;
     }
@@ -818,21 +819,38 @@ public partial class MainWindow : IMainWindow
 
     #endregion
 
+    // Panuon 只向最后一条通知转发点击。用每条通知自己的消息实例关联操作，随消息一起释放。
+    private static readonly ConditionalWeakTable<string, Action> galleryNoticeClicks = new();
+
+    static MainWindow()
+    {
+        EventManager.RegisterClassHandler(typeof(NoticeBoxItem), NoticeBoxItem.ClickEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is NoticeBoxItem { Message: string message } && galleryNoticeClicks.TryGetValue(message, out var open))
+                open();
+        }));
+    }
+
     public void CheckGalleryUnlock()
     {
         var ps = Photos.FindAll(x => !x.IsUnlock && !x.UnlockAble.SellBoth && x.UnlockAble.Check(GameSavesData));
         if (ps.Count == 0) return;
-        StringBuilder sb = new StringBuilder();
         foreach (Photo p in ps)
-        {
-            sb.Append(", ");
             p.Unlock(this);
-            sb.Append(p.TranslateName);
-        }
-        ActivityLogs.Add(new ActivityLog("photo_unlock", sb.ToString().AsSpan(2).ToString()));
-        Dispatcher.Invoke(() =>
-        NoticeBox.Show(string.Concat(sb.ToString().AsSpan(2), "\n", "以上照片已解锁".Translate()), "新的照片已解锁".Translate()
-        , Panuon.WPF.UI.MessageBoxIcon.Info, true, 5000));
+
+        var names = string.Join(", ", ps.Select(p => p.TranslateName));
+        ActivityLogs.Add(new ActivityLog("photo_unlock", names));
+        Dispatcher.InvokeAsync(() =>
+        {
+            var message = names + "\n" + "点击打开照片图库".Translate();
+            var notice = NoticeBox.Show(message, "新的照片已解锁".Translate(),
+                Panuon.WPF.UI.MessageBoxIcon.Info, true, 5000);
+            galleryNoticeClicks.Add(message, () =>
+            {
+                notice.Close();
+                Dispatcher.InvokeAsync(() => ShowGallery(string.Empty));
+            });
+        });
     }
     static readonly SemaphoreSlim authKeyLock = new(1, 1);
     static AuthTicket? authKeyTicket;
@@ -840,7 +858,7 @@ public partial class MainWindow : IMainWindow
     /// <summary>
     /// 获取当前 Steam 会话的十六进制 Web API 票证；失败或非 Steam 用户返回空字符串
     /// </summary>
-    public async Task<string> GenerateAuthKey()
+    public async Task<string> GenerateAuthKey(bool forceRefresh = false)
     {
         if (!IsSteamUser)
             return string.Empty;
@@ -848,6 +866,11 @@ public partial class MainWindow : IMainWindow
         await authKeyLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (forceRefresh && authKeyTicket != null)
+            {
+                authKeyTicket.Dispose();
+                authKeyTicket = null;
+            }
             // 保留句柄，避免生成后立即 Dispose 导致服务端收到已取消的票证。
             if (authKeyTicket == null || authKeyTicket.Handle == 0)
                 authKeyTicket = await SteamUser.GetAuthTicketForWebApiAsync("VPet").ConfigureAwait(false);
@@ -864,6 +887,10 @@ public partial class MainWindow : IMainWindow
             authKeyLock.Release();
         }
     }
+
+    public IReadOnlyList<ulong> GetSteamFriendIds() =>
+        IsSteamUser ? SteamFriends.GetFriends().Select(f => f.Id.Value).ToArray() : [];
+
     /// <summary>
     /// 添加物品到物品栏 (自动合并)
     /// </summary>
@@ -893,6 +920,7 @@ public partial class MainWindow : IMainWindow
 
         var endTime = DateTime.Now.AddHours(time);
         var effects = new List<Buff.Effect>();
+        var active = Buff.Effects;
         foreach (var key in sourcekey.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct())
         {
             var template = BuffEffects.Find(effect => effect.SourceKey == key);
@@ -900,13 +928,15 @@ public partial class MainWindow : IMainWindow
 
             Buff.Effect? existing = null;
             int count = 0;
-            for (int i = 0; i < Buff.Effects.Count; i++)
+            lock (active)
             {
-                var effect = Buff.Effects[i];
-                if (effect.SourceKey != key) continue;
-                count++;
-                if (existing == null || effect.EndTime > existing.EndTime)
-                    existing = effect;
+                foreach (var effect in active)
+                {
+                    if (effect.SourceKey != key) continue;
+                    count++;
+                    if (existing == null || effect.EndTime > existing.EndTime)
+                        existing = effect;
+                }
             }
             if (existing != null && existing.EndTime >= endTime)
             {

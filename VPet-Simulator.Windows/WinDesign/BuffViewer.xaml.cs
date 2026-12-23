@@ -1,5 +1,6 @@
 using LinePutScript.Localization.WPF;
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
@@ -24,6 +25,7 @@ public partial class BuffViewer : Border, IDisposable
     private readonly DispatcherTimer hoverDelay;
     private readonly DispatcherTimer countdown;
     private bool pinned;
+    private Buff.Effect? efficiency;
     private int category;
     internal Label Entry { get; } = new();
 
@@ -69,7 +71,6 @@ public partial class BuffViewer : Border, IDisposable
         {
             RefreshEntry();
             if (!popup.IsOpen) return;
-            Refresh();
             mw.Main.ToolBar.CloseTimer.Stop();
             mw.Main.ToolBar.closePanelTimer.Stop();
         };
@@ -183,22 +184,24 @@ public partial class BuffViewer : Border, IDisposable
 
     private void RefreshEntry()
     {
-        var previous = mw.Buff.Effects.Find(effect => effect.SourceKey == "core:efficiency");
+        // 定时器会删除到期效果。入口与详情使用同一次读取，创建控件时不占用列表锁。
+        var effects = mw.Buff.Effects;
+        List<Buff.Effect> visible;
+        lock (effects)
+            visible = effects.FindAll(effect => !effect.IsExpired);
+
+        // 效率已由 FunctionSpend 结算，只在面板展示。
         if (!mw.Main.Core.Controller!.EnableFunction || mw.Main.State != Main.WorkingState.Work || mw.Main.NowWork == null || mw.Main.WorkEfficiency == 1)
-        {
-            if (previous != null) mw.Buff.Effects.Remove(previous);
-        }
+            efficiency = null;
         else
         {
             double percent = Math.Round((mw.Main.WorkEfficiency - 1) * 100);
             string description = (percent >= 0
                 ? "{0} 当前状态很好! 工作／学习／娱乐效率提升{1}%"
                 : "{0} 当前状态不佳, 工作／学习／娱乐效率降低{1}%").Translate(mw.Main.Core.Save!.Name, Math.Abs(percent));
-            if (previous?.Description != description)
+            if (efficiency == null || efficiency.Description != description)
             {
-                if (previous != null) mw.Buff.Effects.Remove(previous);
-                // 所有数值保持默认值，实际效率已在 FunctionSpend 中计算
-                mw.Buff.Effects.Add(new Buff.Effect
+                efficiency = new Buff.Effect
                 {
                     SourceKey = "core:efficiency",
                     Name = "状态效率".Translate(),
@@ -207,18 +210,15 @@ public partial class BuffViewer : Border, IDisposable
                     IsDebuff = percent < 0,
                     Icon = percent < 0 ? "\uEC96" : "\uEC8D",
                     Activity = PetActivity.Work | PetActivity.Study | PetActivity.Play
-                });
+                };
             }
+            visible.Add(efficiency);
         }
 
-        int count = 0, iconIndex = 0;
-        for (int i = 0; i < mw.Buff.Effects.Count; i++)
+        int count = visible.Count, iconIndex = 0;
+        for (; iconIndex < count && iconIndex < MaxVisibleEffects; iconIndex++)
         {
-            var effect = mw.Buff.Effects[i];
-            if (effect.IsExpired) continue;
-            count++;
-            if (iconIndex >= MaxVisibleEffects) continue;
-            // 入口无需保存第二份效果列表，直接复用已呈现的控件。
+            var effect = visible[iconIndex];
             TextBlock icon;
             if (iconIndex < icons.Children.Count && ReferenceEquals(((TextBlock)icons.Children[iconIndex]).Tag, effect))
                 icon = (TextBlock)icons.Children[iconIndex];
@@ -231,7 +231,6 @@ public partial class BuffViewer : Border, IDisposable
             }
             var brush = (Brush)FindResource(AccentResource(effect));
             if (icon.Foreground != brush) icon.Foreground = brush;
-            iconIndex++;
         }
         if (count > MaxVisibleEffects)
         {
@@ -249,6 +248,7 @@ public partial class BuffViewer : Border, IDisposable
         Entry.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(Entry, "增减益：{0}".Translate(count));
         if (count == 0) popup.IsOpen = false;
+        else if (popup.IsOpen) Refresh(visible);
     }
 
     public void Dispose()
@@ -268,7 +268,7 @@ public partial class BuffViewer : Border, IDisposable
         return active ? "DARKPrimary" : "BuffInactiveBenefit";
     }
 
-    private void Refresh()
+    private void Refresh(List<Buff.Effect> effects)
     {
         // 日程和插件可能已翻译这些字段，查词失败时保留原文，避免把译文记入未翻译列表。
         string TranslateEffectText(string text) => LocalizeCore.CurrentLPS != null
@@ -276,10 +276,8 @@ public partial class BuffViewer : Border, IDisposable
         int rowIndex = 0, benefits = 0, debuffs = 0, special = 0;
         bool finite = false;
         var template = (DataTemplate)Resources["BuffRow"];
-        for (int i = 0; i < mw.Buff.Effects.Count; i++)
+        foreach (var effect in effects)
         {
-            var effect = mw.Buff.Effects[i];
-            if (effect.IsExpired) continue;
             if (effect.IsDebuff == true) debuffs++;
             else if (effect.IsDebuff == null) special++;
             else benefits++;
@@ -385,7 +383,6 @@ public partial class BuffViewer : Border, IDisposable
             if (effect.IsExpired)
             {
                 RefreshEntry();
-                if (popup.IsOpen) Refresh();
                 return;
             }
             if (row.Visibility != Visibility.Visible) continue;

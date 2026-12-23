@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using VPet_Simulator.Core;
@@ -21,7 +22,7 @@ public partial class MainWindow
     /// <summary>
     /// 版本号
     /// </summary>
-    public int version { get; } = 11080;
+    public int version { get; } = 11084;
     /// <summary>
     /// 版本号
     /// </summary>
@@ -34,6 +35,10 @@ public partial class MainWindow
     /// SteamIDAccountId
     /// </summary>
     public uint SteamAuthorID => IsSteamUser ? SteamClient.SteamId.AccountId : 0;
+    /// <summary>
+    /// 当前 Steam AppId（正式版 1920960，Demo 2293870，未连接 Steam 为 0）
+    /// </summary>
+    public uint SteamAppId => IsSteamUser ? SteamClient.AppId.Value : 0;
     public List<LowText> LowFoodText { get; set; } = new List<LowText>();
 
     public List<LowText> LowDrinkText { get; set; } = new List<LowText>();
@@ -145,5 +150,22 @@ public partial class MainWindow
     /// <summary>
     /// 活动日志 不会保存
     /// </summary>
-    public ObservableCollection<ActivityLog> ActivityLogs { get; set; } = new ObservableCollection<ActivityLog>();
+    public ObservableCollection<ActivityLog> ActivityLogs { get; set; } = new ActivityLogCollection();
+
+    private sealed class ActivityLogCollection : ObservableCollection<ActivityLog>
+    {
+        protected override void InsertItem(int index, ActivityLog item)
+        {
+            // 日志允许丢失。并发写入或通知重入时跳过，不让游戏操作等待订阅者。
+            if (Monitor.IsEntered(this) || !Monitor.TryEnter(this)) return;
+            try
+            {
+                base.InsertItem(index, item);
+            }
+            finally
+            {
+                Monitor.Exit(this);
+            }
+        }
+    }
 }

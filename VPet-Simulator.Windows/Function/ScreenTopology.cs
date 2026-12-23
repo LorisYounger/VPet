@@ -359,7 +359,8 @@ namespace VPet_Simulator.Windows
                 for (int i = 0; i < validRects.Count; i++)
                 {
                     Rect r = validRects[i];
-                    if (clampedCy < r.Top - AdjacentTolerance || clampedCy > r.Bottom + AdjacentTolerance)
+                    // 正交方向不允许使用拼接容差，否则异宽/异高/对角屏幕接缝附近会误把虚空区域并入
+                    if (clampedCy < r.Top || clampedCy > r.Bottom)
                         continue;
 
                     if (r.Left <= maxX + AdjacentTolerance && r.Right >= minX - AdjacentTolerance)
@@ -388,7 +389,8 @@ namespace VPet_Simulator.Windows
                 for (int i = 0; i < validRects.Count; i++)
                 {
                     Rect r = validRects[i];
-                    if (clampedCx < r.Left - AdjacentTolerance || clampedCx > r.Right + AdjacentTolerance)
+                    // 正交方向不允许使用拼接容差，否则异宽/异高/对角屏幕接缝附近会误把虚空区域并入
+                    if (clampedCx < r.Left || clampedCx > r.Right)
                         continue;
 
                     if (r.Top <= maxY + AdjacentTolerance && r.Bottom >= minY - AdjacentTolerance)
@@ -519,25 +521,51 @@ namespace VPet_Simulator.Windows
         }
 
         /// <summary>
+        /// 判断数值是否为有限值（排除 NaN 与 Infinity）
+        /// </summary>
+        public static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        /// <summary>
         /// 将窗口左上角坐标夹紧到指定边界内
         /// </summary>
         public static Point ClampWindowPosition(Rect bounds, double left, double top, double width, double height)
         {
-            double maxLeft = Math.Max(bounds.Left, bounds.Right - Math.Max(width, 0));
-            double maxTop = Math.Max(bounds.Top, bounds.Bottom - Math.Max(height, 0));
+            Rect safeBounds = bounds;
+            if (safeBounds.IsEmpty
+                || !IsFinite(safeBounds.X) || !IsFinite(safeBounds.Y)
+                || !IsFinite(safeBounds.Width) || !IsFinite(safeBounds.Height)
+                || safeBounds.Width < 0 || safeBounds.Height < 0)
+            {
+                safeBounds = new Rect(0, 0, 0, 0);
+            }
+
+            double safeWidth = IsFinite(width) ? Math.Max(width, 0) : 0;
+            double safeHeight = IsFinite(height) ? Math.Max(height, 0) : 0;
+            double safeLeft = IsFinite(left) ? left : safeBounds.Left;
+            double safeTop = IsFinite(top) ? top : safeBounds.Top;
+            double maxLeft = Math.Max(safeBounds.Left, safeBounds.Right - safeWidth);
+            double maxTop = Math.Max(safeBounds.Top, safeBounds.Bottom - safeHeight);
             return new Point(
-                Math.Clamp(left, bounds.Left, maxLeft),
-                Math.Clamp(top, bounds.Top, maxTop)
+                Math.Clamp(safeLeft, safeBounds.Left, maxLeft),
+                Math.Clamp(safeTop, safeBounds.Top, maxTop)
             );
         }
 
         public static System.Drawing.Rectangle ToDrawingRectangle(Rect rect)
-            => new System.Drawing.Rectangle(
+        {
+            if (rect.IsEmpty
+                || !IsFinite(rect.X) || !IsFinite(rect.Y)
+                || !IsFinite(rect.Width) || !IsFinite(rect.Height))
+            {
+                return System.Drawing.Rectangle.Empty;
+            }
+            return new System.Drawing.Rectangle(
                 (int)Math.Round(rect.X),
                 (int)Math.Round(rect.Y),
                 (int)Math.Round(rect.Width),
                 (int)Math.Round(rect.Height)
             );
+        }
 
         public static Rect FromDrawingRectangle(System.Drawing.Rectangle rect)
             => new Rect(rect.X, rect.Y, Math.Max(rect.Width, 0), Math.Max(rect.Height, 0));

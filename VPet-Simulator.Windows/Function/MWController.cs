@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.Windows;
+using System.Windows.Media;
 using VPet_Simulator.Core;
 
 namespace VPet_Simulator.Windows
@@ -72,8 +73,46 @@ namespace VPet_Simulator.Windows
             return 500 * ZoomRatio;
         }
 
-        private Rect GetCurrentWindowRect()
-            => new Rect(mw.Left, mw.Top, GetWindowWidth(), GetWindowHeight());
+        // 旅行/家园等场景展开时会扩大窗口并给 MGrid 加边距, 边缘距离按桌宠本体(MGrid)计算
+        // MGHost 位于窗口原点, MGrid 相对它的布局偏移即为桌宠在窗口内的偏移
+        internal Vector GetPetOffset()
+        {
+            if (mw.MGrid == null)
+                return default;
+            return VisualTreeHelper.GetOffset(mw.MGrid);
+        }
+
+        internal double GetPetWidth()
+        {
+            if (mw.DisplayGrid?.Child != null && mw.MGrid != null && mw.MGrid.ActualWidth > 0)
+                return mw.MGrid.ActualWidth;
+            if (mw.DisplayGrid?.Child == null)
+                return 500 * ZoomRatio;
+            return GetWindowWidth();
+        }
+
+        internal double GetPetHeight()
+        {
+            if (mw.DisplayGrid?.Child != null && mw.MGrid != null && mw.MGrid.ActualHeight > 0)
+                return mw.MGrid.ActualHeight;
+            if (mw.DisplayGrid?.Child == null)
+                return 500 * ZoomRatio;
+            return GetWindowHeight();
+        }
+
+        private Rect GetCurrentPetRect()
+        {
+            var offset = GetPetOffset();
+            double left = ScreenTopology.IsFinite(mw.Left) ? mw.Left : 0;
+            double top = ScreenTopology.IsFinite(mw.Top) ? mw.Top : 0;
+            double width = GetPetWidth();
+            double height = GetPetHeight();
+            if (!ScreenTopology.IsFinite(width) || width < 0)
+                width = 0;
+            if (!ScreenTopology.IsFinite(height) || height < 0)
+                height = 0;
+            return new Rect(left + offset.X, top + offset.Y, width, height);
+        }
 
         /// <summary>
         /// 计算桌宠当前位置对应的实时有效移动边界（必须在 UI 线程调用）
@@ -81,11 +120,11 @@ namespace VPet_Simulator.Windows
         internal Rect GetEffectiveBounds()
         {
             var screens = ScreenTopology.GetScreens(mw);
-            var winRect = GetCurrentWindowRect();
+            var petRect = GetCurrentPetRect();
 
             // 1. 多屏自由跨屏模式：使用实时多屏并集可达边界
             if (AutoChangeWindow)
-                return ScreenTopology.GetUnionBounds(screens, winRect);
+                return ScreenTopology.GetUnionBounds(screens, petRect);
 
             // 2. 仅主屏模式
             if (IsPrimaryScreen)
@@ -114,7 +153,7 @@ namespace VPet_Simulator.Windows
             return ScreenTopology.GetCustomAreaBounds(
                 screens,
                 ScreenTopology.FromDrawingRectangle(_screenBorder),
-                winRect
+                petRect
             );
         }
 
@@ -123,6 +162,9 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void ValidateAndRepairMoveArea()
         {
+            if (mw.Dispatcher.HasShutdownStarted || mw.Dispatcher.HasShutdownFinished)
+                return;
+
             mw.Dispatcher.Invoke(() =>
             {
                 ScreenTopology.InvalidateCache();
@@ -172,20 +214,27 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void EnsureWindowInBounds()
         {
+            if (mw.Dispatcher.HasShutdownStarted || mw.Dispatcher.HasShutdownFinished)
+                return;
+
             mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
+                var petRect = GetCurrentPetRect();
+                var offset = GetPetOffset();
                 var clamped = ScreenTopology.ClampWindowPosition(
                     bounds,
-                    mw.Left,
-                    mw.Top,
-                    GetWindowWidth(),
-                    GetWindowHeight()
+                    petRect.X,
+                    petRect.Y,
+                    petRect.Width,
+                    petRect.Height
                 );
-                if (Math.Abs(mw.Left - clamped.X) > 0.5)
-                    mw.Left = clamped.X;
-                if (Math.Abs(mw.Top - clamped.Y) > 0.5)
-                    mw.Top = clamped.Y;
+                double left = clamped.X - offset.X;
+                double top = clamped.Y - offset.Y;
+                if (!ScreenTopology.IsFinite(mw.Left) || Math.Abs(mw.Left - left) > 0.5)
+                    mw.Left = left;
+                if (!ScreenTopology.IsFinite(mw.Top) || Math.Abs(mw.Top - top) > 0.5)
+                    mw.Top = top;
             });
         }
 
@@ -202,7 +251,8 @@ namespace VPet_Simulator.Windows
             return mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
-                return mw.Left - bounds.Left;
+                var petRect = GetCurrentPetRect();
+                return petRect.Left - bounds.Left;
             });
         }
 
@@ -211,7 +261,8 @@ namespace VPet_Simulator.Windows
             return mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
-                return mw.Top - bounds.Top;
+                var petRect = GetCurrentPetRect();
+                return petRect.Top - bounds.Top;
             });
         }
 
@@ -220,7 +271,8 @@ namespace VPet_Simulator.Windows
             return mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
-                return bounds.Right - mw.Left - GetWindowWidth();
+                var petRect = GetCurrentPetRect();
+                return bounds.Right - petRect.Right;
             });
         }
 
@@ -229,7 +281,8 @@ namespace VPet_Simulator.Windows
             return mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
-                return bounds.Bottom - mw.Top - GetWindowHeight();
+                var petRect = GetCurrentPetRect();
+                return bounds.Bottom - petRect.Bottom;
             });
         }
 
@@ -279,7 +332,7 @@ namespace VPet_Simulator.Windows
                     }
 
                     var screens = ScreenTopology.GetScreens(mw);
-                    var current = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentWindowRect());
+                    var current = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentPetRect());
                     for (int i = 0; i < screens.Count; i++)
                     {
                         if (string.Equals(screens[i].DeviceName, current.DeviceName, StringComparison.OrdinalIgnoreCase))
@@ -313,7 +366,7 @@ namespace VPet_Simulator.Windows
 
                 ScreenTopology.InvalidateCache();
                 var screens = ScreenTopology.GetScreens(mw);
-                var currentScreen = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentWindowRect());
+                var currentScreen = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentPetRect());
 
                 for (int i = 0; i < screens.Count; i++)
                 {
@@ -339,7 +392,7 @@ namespace VPet_Simulator.Windows
         private void SyncGameScreenIndex()
         {
             var screens = ScreenTopology.GetScreens(mw);
-            var current = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentWindowRect());
+            var current = ScreenTopology.FindContainingOrNearestScreen(screens, GetCurrentPetRect());
             for (int i = 0; i < screens.Count; i++)
             {
                 if (string.Equals(screens[i].DeviceName, current.DeviceName, StringComparison.OrdinalIgnoreCase))
@@ -368,27 +421,29 @@ namespace VPet_Simulator.Windows
             mw.Dispatcher.Invoke(() =>
             {
                 var bounds = GetEffectiveBounds();
-                double w = GetWindowWidth();
-                double h = GetWindowHeight();
+                var petRect = GetCurrentPetRect();
+                var offset = GetPetOffset();
+                double w = petRect.Width;
+                double h = petRect.Height;
                 double maxLeft = Math.Max(bounds.Left, bounds.Right - w);
                 double maxTop = Math.Max(bounds.Top, bounds.Bottom - h);
 
-                if (mw.Top < bounds.Top - 0.25 * h)
+                if (petRect.Top < bounds.Top - 0.25 * h)
                 {
-                    mw.Top = bounds.Top;
+                    mw.Top = bounds.Top - offset.Y;
                 }
-                else if (mw.Top > maxTop + 0.25 * h)
+                else if (petRect.Top > maxTop + 0.25 * h)
                 {
-                    mw.Top = maxTop;
+                    mw.Top = maxTop - offset.Y;
                 }
 
-                if (mw.Left < bounds.Left - 0.25 * w)
+                if (petRect.Left < bounds.Left - 0.25 * w)
                 {
-                    mw.Left = bounds.Left;
+                    mw.Left = bounds.Left - offset.X;
                 }
-                else if (mw.Left > maxLeft + 0.25 * w)
+                else if (petRect.Left > maxLeft + 0.25 * w)
                 {
-                    mw.Left = maxLeft;
+                    mw.Left = maxLeft - offset.X;
                 }
             });
         }
@@ -396,15 +451,16 @@ namespace VPet_Simulator.Windows
         public bool CheckPosition() => mw.Dispatcher.Invoke(() =>
         {
             var bounds = GetEffectiveBounds();
-            double w = GetWindowWidth();
-            double h = GetWindowHeight();
+            var petRect = GetCurrentPetRect();
+            double w = petRect.Width;
+            double h = petRect.Height;
             double maxLeft = Math.Max(bounds.Left, bounds.Right - w);
             double maxTop = Math.Max(bounds.Top, bounds.Bottom - h);
 
-            return mw.Top < bounds.Top - 0.25 * h
-                || mw.Top > maxTop + 0.25 * h
-                || mw.Left < bounds.Left - 0.25 * w
-                || mw.Left > maxLeft + 0.25 * w;
+            return petRect.Top < bounds.Top - 0.25 * h
+                || petRect.Top > maxTop + 0.25 * h
+                || petRect.Left < bounds.Left - 0.25 * w
+                || petRect.Left > maxLeft + 0.25 * w;
         });
 
         public bool RePositionActive { get; set; } = true;

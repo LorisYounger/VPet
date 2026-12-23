@@ -13,7 +13,6 @@ bb_food#Total expenditure on special commodities:|
 0_strengthfood#Hunger is 0:|
 100_all#Number of full states:|
 ill_nomoney#Sick with no money:|
-sleep_time#Sleeping time:|
 autobuy#Number of automatic purchases:|
 bb_drink#Drinks total cost:|
 bb_drug_exp#Drugs total experience:|

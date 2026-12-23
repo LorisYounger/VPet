@@ -1,4 +1,5 @@
-﻿using System;
+﻿using LinePutScript.Localization.WPF;
+using System;
 using System.IO.Packaging;
 using System.Reflection;
 using System.Security.Cryptography.Xml;
@@ -128,13 +129,28 @@ namespace VPet_Simulator.Windows.Interface
         /// </summary>
         public abstract void Setting();
 
+        private ModifierKeys SendModifiers =>
+            (ModifierKeys)MainPlugin.MW.Set["CGPT"].GetInt("sendmodifier", (int)ModifierKeys.Control);
+
+        private void btnSend_ToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            SendShortcutText.Text = SendModifiers switch
+            {
+                ModifierKeys.None => "按 Enter 发送".Translate(),
+                ModifierKeys.Shift => "按 Shift+Enter 发送".Translate(),
+                _ => "按 Ctrl+Enter 发送".Translate()
+            };
+        }
+
         private void tbTalk_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && e.KeyboardDevice.Modifiers.HasFlag(ModifierKeys.Control))
+            if (e.Key == Key.Enter && e.KeyboardDevice.Modifiers == SendModifiers)
             {
-                Send_Click(sender, e);
                 e.Handled = true;
-                MainPlugin.MW.Main.ToolBar!.Visibility = Visibility.Collapsed;
+                if (tbTalk.Text.Length == 0)
+                    MainPlugin.MW.Main.ToolBar!.Visibility = Visibility.Collapsed;
+                else
+                    Send_Click(sender, e);
                 return;
             }
             if (tbTalk.Text.Length > 0)
@@ -163,5 +179,10 @@ namespace VPet_Simulator.Windows.Interface
         /// 聊天设置
         /// </summary>
         void Setting();
+
+        /// <summary>
+        /// 可选：接管普通点击台词展示（返回 true 表示已由当前聊天插件处理）
+        /// </summary>
+        bool TrySayClick(string text, string? desc) => false;
     }
 }

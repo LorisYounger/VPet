@@ -24,3 +24,5 @@ photo:|zip#2026:|path#QX.png:|type#Illustration:|name#七夕萝莉斯:|tags#CG,�
 photo:|zip#2026:|path#ZQ.png:|type#Illustration:|name#中秋桌宠礼盒:|tags#CG,叶书文,节日:|desc#LB制作组发售的一款含有萝莉丝的中秋礼盒。/n生产日期:明天，保质期:永久:|lholiday#Mid_Autumn_Festival:|ldateoffset#7:|llikability#100:|
 photo:|zip#2026:|path#SYC.png:|type#Illustration:|name#四叶草:|tags#CG,叶书文:|desc#幸运之物与借物少女萝莉丝:|lsellprice#10000:|ls_eval_active_days#100:|
 photo:|zip#2026:|path#WSJ.png:|type#Illustration:|name#26年万圣节:|tags#CG,叶书文,节日:|desc#哪有什么万魂幡，这明明是黑了点的人皇幡！(注：此为cos道具，无任何实际功能，真的):|ldate#10/31:|ldateoffset#7:|
+photo:|zip#2026:|path#95.png:|type#Thumbnail:|name#现在是,幻想时间:|tags#OOZ,DLC:|desc#哎，咱又幻想了，幻想主人会购买旅行桌宠DLC，幻想主人会陪咱出去旅游，幻想主人会和咱一起逛景点，幻想主人会逛给咱完拍照打卡。幻想主人会和咱一起拿纪念品装饰桌宠小屋...:|llockstring#触发特殊动画后解锁:|llock#TRUE:|
+photo:|zip#2026:|path#TPET.png:|type#Illustration:|name#旅行启程:|tags#CG,OOZ,DLC:|desc#全新的冒险，全新的故事，全新的风景，就此启程啦！:|llockstring#购买 DLC:旅行桌宠 后解锁:|llock#TRUE:|

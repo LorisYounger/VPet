@@ -1,7 +1,6 @@
 ﻿using LinePutScript.Converter;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
@@ -87,7 +86,7 @@ namespace VPet_Simulator.Core
         /// </summary>
         public static double MemoryUsage()
         {
-            return Process.GetCurrentProcess().WorkingSet64 / 1024.0 / 1024.0;
+            return Environment.WorkingSet / 1024.0 / 1024.0;
         }
         public static double MemoryAvailable()
         {

@@ -6,6 +6,7 @@ using NAudio.CoreAudioApi;
 using Panuon.WPF.UI;
 using Steamworks;
 using Steamworks.Data;
+using Steamworks.ServerList;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,6 +33,7 @@ using static VPet_Simulator.Core.GraphInfo;
 using static VPet_Simulator.Windows.Interface.Food;
 using static VPet_Simulator.Windows.Interface.Photo.UnlockCondition;
 using Application = System.Windows.Application;
+using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using ContextMenu = System.Windows.Forms.ContextMenuStrip;
 using Image = System.Windows.Controls.Image;
@@ -40,6 +42,7 @@ using MenuItem = System.Windows.Forms.ToolStripMenuItem;
 using MessageBox = System.Windows.MessageBox;
 using Timer = System.Timers.Timer;
 using ToolBar = VPet_Simulator.Core.ToolBar;
+using WpfMenuItem = System.Windows.Controls.MenuItem;
 
 namespace VPet_Simulator.Windows
 {
@@ -118,7 +121,12 @@ namespace VPet_Simulator.Windows
         /// 获得自动点击的文本
         /// </summary>
         /// <returns>说话内容</returns>
-        public ClickText? GetClickText()
+        public ClickText? GetClickText() => GetClickText(null);
+
+        /// <summary>
+        /// 按用途分组获取符合当前状态的说话文本
+        /// </summary>
+        public ClickText? GetClickText(string? group)
         {
             ClickText.DayTime dt;
             var now = DateTime.Now.Hour;
@@ -148,10 +156,49 @@ namespace VPet_Simulator.Windows
                     mt = ClickText.ModeType.Ill;
                     break;
             }
-            var list = ClickTexts.FindAll(x => x.DaiTime.HasFlag(dt) && x.Mode.HasFlag(mt) && x.CheckState(Main));
+            var list = ClickTexts.FindAll(x => x.MatchGroup(group) && x.DaiTime.HasFlag(dt) && x.Mode.HasFlag(mt) && x.CheckState(Main));
             if (list.Count == 0)
                 return null;
             return list[Function.Rnd.Next(list.Count)];
+        }
+
+        /// <summary>
+        /// 说出指定的 ClickText 并结算其数值与统计效果
+        /// </summary>
+        public void SayClickText(ClickText rt, bool useTalkBox = false)
+        {
+            ApplyClickTextEffects(rt);
+            var clickText = rt.TranslateTextConvert(Main);
+            var clickDesc = rt.FoodToDescription();
+            if (!useTalkBox || TalkBoxCurr?.TrySayClick(clickText, clickDesc) != true)
+                Main.SayRnd(clickText, desc: clickDesc);
+        }
+
+        private void ApplyClickTextEffects(ClickText rt)
+        {
+            if (rt.Exp != 0)
+            {
+                if (rt.Exp > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_exp_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_exp_d"]++;
+            }
+            if (rt.Likability != 0)
+            {
+                if (rt.Likability > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_like_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_like_d"]++;
+            }
+            if (rt.Money != 0)
+            {
+                if (rt.Money > 0)
+                    GameSavesData.Statistics[(gint)"stat_say_money_p"]++;
+                else
+                    GameSavesData.Statistics[(gint)"stat_say_money_d"]++;
+            }
+            Main.Core.Save!.EatFood(rt);
+            Main.Core.Save!.Money += rt.Money;
         }
         private Image? hashcheckimg;
         private BuffViewer? buffViewer;
@@ -534,6 +581,7 @@ namespace VPet_Simulator.Windows
         }
         public void ShowWorkMenu(Work.WorkType type)
         {
+            Main.ToolBar!.Visibility = Visibility.Collapsed;
             if (winWorkMenu == null)
             {
                 winWorkMenu = new winWorkMenu(this, type);
@@ -553,69 +601,169 @@ namespace VPet_Simulator.Windows
         public void ShowGallery(string? search = null)
         {
             winGallery ??= new winGallery(this);
-            winGallery.Show();
-            if (search == null) winGallery.RefreshList();
-            else winGallery.Search(search);
-            winGallery.Focus();
+            if (winGallery.WindowState == WindowState.Minimized)
+                winGallery.WindowState = WindowState.Normal;
+            if (search != null) winGallery.Search(search);
+            else if (winGallery.IsVisible) winGallery.RefreshList();
+            else winGallery.Show();
+            winGallery.Activate();
         }
         int lowstrengthAskCountFood = 20;
         int lowstrengthAskCountDrink = 20;
+        internal double MaxPurchaseQuantity => Math.Max(2, Core.Save!.StrengthMax / 100);
+
         private void lowStrength()
         {
             var strengthMax = Core.Save!.StrengthMax;
 
-            if (Set.AutoBuy && Core.Save!.Money >= 100)
+            bool NeedsItem(FoodType type) => type switch
             {
-                var havemoney = Core.Save!.Money * 0.8;
-                List<Food> food = Foods.FindAll(x => x.Price >= 2 && x.Health >= -5 && x.Exp >= -10 && x.Likability >= 0 && x.Price < havemoney //桌宠不吃负面的食物
-                 && !x.IsOverLoad() // 不吃超模食物
-                );
+                FoodType.Meal => Core.Save.StrengthFood + Core.Save.StoreStrengthFood < Core.Save.StrengthMax * 0.70,
+                FoodType.Drink => Core.Save.StrengthDrink + Core.Save.StoreStrengthDrink < Core.Save.StrengthMax * 0.70,
+                _ => Core.Save.Feeling < Core.Save.FeelingMax * 0.50
+            };
 
-                if ((Core.Save!.StrengthFood + Core.Save!.StoreStrengthFood) < strengthMax * 0.70)
-                {//饿了就该吃正餐
-                    food = food.FindAll(x => x.Type == Food.FoodType.Meal && x.StrengthFood > Math.Min(strengthMax * 0.20, 100));
-                    if (food.Count == 0)
-                        return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofood");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource!, Main.DisplayToNomal);
-                }
-                else if ((Core.Save!.StrengthDrink + Core.Save!.StoreStrengthDrink) < strengthMax * 0.70)
+            if ((Set.AutoEatInventory || Set.AutoGiftInventory) && Main.State != Main.WorkingState.Travel)
+            {
+                FoodType? needType = Set.AutoEatInventory && NeedsItem(FoodType.Meal) ? FoodType.Meal
+                    : Set.AutoEatInventory && NeedsItem(FoodType.Drink) ? FoodType.Drink
+                    : NeedsItem(FoodType.Gift) ? FoodType.Gift
+                    : null;
+
+                if (needType != null)
                 {
-                    food = food.FindAll(x => x.Type == Food.FoodType.Drink && x.StrengthDrink > Math.Min(strengthMax * 0.20, 50));
-                    if (food.Count == 0)
+                    var minHealth = needType == FoodType.Drink ? -3 : -5;
+                    var candidates = new List<Food>();
+                    double minimum = 0;
+
+                    void CollectCandidates(Func<Food, bool> predicate)
+                    {
+                        for (int i = 0; i < Items.Count; i++)
+                        {
+                            if (Items[i] is Food food && food.CanUse && food.Visibility && food.Count > 0
+                                && food.Health >= minHealth && food.Exp >= -10 && food.Likability >= 0
+                                && !food.IsDebuff
+                                && predicate(food))
+                                candidates.Add(food);
+                        }
+                    }
+
+                    if (needType == FoodType.Meal)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 100);
+                        CollectCandidates(f => f.Type is FoodType.Meal or FoodType.Snack or FoodType.Functional or FoodType.Food && f.StrengthFood > 0);
+                    }
+                    else if (needType == FoodType.Drink)
+                    {
+                        minimum = Math.Min(strengthMax * 0.20, 50);
+                        CollectCandidates(f => f.Type is FoodType.Drink or FoodType.Functional or FoodType.Food && f.StrengthDrink > 0);
+                    }
+                    else
+                    {
+                        if (Set.AutoGiftInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 50);
+                            CollectCandidates(f => f.Type == FoodType.Gift && f.Feeling > 0);
+                        }
+                        if (candidates.Count == 0 && Set.AutoEatInventory)
+                        {
+                            minimum = Math.Min(Core.Save.FeelingMax * 0.10, 40);
+                            CollectCandidates(f => f.Type == FoodType.Snack && f.Feeling > 0);
+                        }
+                    }
+
+                    if (candidates.Count > 0)
+                    {
+                        var item = candidates[Function.Rnd.Next(candidates.Count)];
+                        var recovery = needType.Value switch
+                        {
+                            FoodType.Meal => item.StrengthFood,
+                            FoodType.Drink => item.StrengthDrink,
+                            _ => item.Feeling
+                        };
+                        int plannedCount = (int)Math.Min(
+                            item.IsSingle ? 1 : item.Count,
+                            Math.Min(MaxPurchaseQuantity, Math.Floor(minimum / recovery) + 1));
+
+                        int used = 0;
+                        do
+                        {
+                            TakeItem(item);
+                            if (!item.IsSingle)
+                                item.Consume(this);
+                            used++;
+                        } while (used < plannedCount && (item.IsSingle || item.Count > 0) && NeedsItem(needType.Value));
+
+                        TakeItemHandle(item, used, "autoitem");
+                        GameSavesData.Statistics![(gint)(item.Type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += used;
+                        if (winInventory != null && !winInventory.IsClosed)
+                            Dispatcher.BeginInvoke(() => { if (winInventory is { IsVisible: true }) winInventory.UpdateList(); });
+                        Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
                         return;
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autodrink");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autobuy"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    }
                 }
-                else if (Core.Save!.Feeling < Core.Save!.FeelingMax * 0.50)
+            }
+
+            if (Set.AutoBuy && Core.Save!.Money >= 100 && Main.State != Main.WorkingState.Travel)
+            {
+
+                FoodType type;
+                double minimum;
+                string source;
+                if (NeedsItem(FoodType.Meal))
                 {
-                    if (Set.AutoGift)
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Gift && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 50));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    else // 没有自动购买礼物的可以试试自动购买零食能加点是一点
-                    {
-                        food = food.FindAll(x => x.Type == Food.FoodType.Snack && x.Feeling > Math.Min(Core.Save!.FeelingMax * 0.10, 40));
-                        if (food.Count == 0)
-                            return;
-                    }
-                    var item = food[Function.Rnd.Next(food.Count)];
-                    Core.Save!.Money -= item.Price * 1.2;
-                    TakeItemHandle(item, 1, "autofeel");
-                    TakeItem(item);
-                    GameSavesData.Statistics![(gint)"stat_autogift"]++;
-                    Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
+                    type = FoodType.Meal;
+                    minimum = Math.Min(strengthMax * 0.20, 100);
+                    source = "autofood";
                 }
+                else if (NeedsItem(FoodType.Drink))
+                {
+                    type = FoodType.Drink;
+                    minimum = Math.Min(strengthMax * 0.20, 50);
+                    source = "autodrink";
+                }
+                else if (NeedsItem(FoodType.Gift))
+                {
+                    type = Set.AutoGift ? FoodType.Gift : FoodType.Snack;
+                    minimum = Math.Min(Core.Save.FeelingMax * 0.10, type == FoodType.Gift ? 50 : 40);
+                    source = "autofeel";
+                }
+                else return;
+
+                var maxCount = MaxPurchaseQuantity;
+                var minHealth = type == FoodType.Drink ? -3 : -5;
+                var budget = Core.Save.Money * 0.8;
+                var candidates = new List<(Food item, int count)>();
+                foreach (var food in Foods)
+                {
+                    if (food.Type != type || food.Price < 2 || food.Health < minHealth || food.Exp < -10 || food.Likability < 0
+                        || food.IsDebuff)
+                        continue;
+                    var recovery = type switch
+                    {
+                        FoodType.Meal => food.StrengthFood,
+                        FoodType.Drink => food.StrengthDrink,
+                        _ => food.Feeling
+                    };
+                    if (recovery <= 0) continue;
+                    // 合计恢复量须严格超过原门槛，只买够用的份数。
+                    var count = Math.Floor(minimum / recovery) + 1;
+                    if (count <= maxCount && food.Price * count < budget && !food.IsOverLoad())
+                        candidates.Add((food, (int)count));
+                }
+                if (candidates.Count == 0) return;
+
+                var (item, plannedCount) = candidates[Function.Rnd.Next(candidates.Count)];
+                int bought = 0;
+                do
+                {
+                    Core.Save.Money -= item.Price * 1.2;
+                    TakeItem(item);
+                    bought++;
+                } while (bought < plannedCount && NeedsItem(type));
+                TakeItemHandle(item, bought, source);
+                GameSavesData.Statistics![(gint)(type is FoodType.Gift or FoodType.Snack ? "stat_autogift" : "stat_autobuy")] += bought;
+                Main.Display(item.GetGraph(), item.ImageSource, Main.DisplayToNomal);
             }
             else if (Core.Save!.Mode == IGameSave.ModeType.Happy || Core.Save!.Mode == IGameSave.ModeType.Nomal)
             {
@@ -770,33 +918,29 @@ namespace VPet_Simulator.Windows
             {
                 eattimes = (eattime - now).TotalHours;
             }
-            //结算Buff
-            AddEffect(item.Buff, item.BuffTime, item.Type.ToString().Translate() + ' ' + item.TranslateName);
-            double eatuseps;
-            if (item.Type == FoodType.Gift)
-                eatuseps = Math.Max(0.5, 1 - eattimes * eattimes * 0.01);
-            else
-                eatuseps = Math.Max(0.5, 1 - eattimes * eattimes * 0.02);
-            //开始加点
+            var (survival, growth) = item.GetEatRates(eattimes);
+            //结算Buff（持续时间按成长喜好度衰减）
+            AddEffect(item.Buff, (int)Math.Round(item.BuffTime * growth), item.Type.ToString().Translate() + ' ' + item.TranslateName);
+            //开始加点：正属性按生存/成长两档喜好度与 Buff 倍率结算，负属性保留原值；延迟补充部分只在这里计算一次倍率。
             var multipliers = Buff.GetAttributeMultipliers(PetActivity.TakeItem);
             var save = Core.Save!;
-            // 食物的负属性保留原值，不参与获取类 Buff；延迟补充部分只在这里计算一次倍率。
-            save.Exp += item.Exp * eatuseps * (item.Exp > 0 ? multipliers.Experience : 1);
-            var strength = item.Strength / 2 * eatuseps * (item.Strength > 0 ? multipliers.Strength : 1);
+            // 开启 HashCheck 时免费商品不增加经验值（保留负数经验）。
+            var exp = HashCheck && item.Price <= 0 && item.Exp > 0 ? 0 : item.Exp;
+            save.Exp += exp * (exp > 0 ? growth * multipliers.Experience : 1);
+            var strength = item.Strength / 2 * (item.Strength > 0 ? survival * multipliers.Strength : 1);
             save.StrengthChange(strength);
             save.StoreStrength += strength;
-            var food = item.StrengthFood / 2 * eatuseps * (item.StrengthFood > 0 ? multipliers.Food : 1);
+            var food = item.StrengthFood / 2 * (item.StrengthFood > 0 ? survival * multipliers.Food : 1);
             save.StrengthChangeFood(food);
             save.StoreStrengthFood += food;
-            var drink = item.StrengthDrink / 2 * eatuseps * (item.StrengthDrink > 0 ? multipliers.Drink : 1);
+            var drink = item.StrengthDrink / 2 * (item.StrengthDrink > 0 ? survival * multipliers.Drink : 1);
             save.StrengthChangeDrink(drink);
             save.StoreStrengthDrink += drink;
-            save.FeelingChange(item.Feeling * eatuseps * (item.Feeling > 0 ? multipliers.Feeling : 1));
-            save.Health += item.Health * eatuseps * (item.Health > 0 ? multipliers.Health : 1);
-            save.Likability += item.Likability * eatuseps * (item.Likability > 0 ? multipliers.Likability : 1);
+            save.FeelingChange(item.Feeling * (item.Feeling > 0 ? growth * multipliers.Feeling : 1));
+            save.Health += item.Health * (item.Health > 0 ? survival * multipliers.Health : 1);
+            save.Likability += item.Likability * (item.Likability > 0 ? growth * multipliers.Likability : 1);
             //吃腻了
-            eattimes += Math.Max(0.5, Math.Min(4, 2 - (item.Likability + item.Feeling / 2) / 5));
-            GameSavesData["buytime"].SetDateTime(item.Name, now.AddHours(eattimes));
+            GameSavesData["buytime"].SetDateTime(item.Name, now.AddHours(eattimes + item.EatCooldownStep));
             //通知
             item.LoadEatTimeSource(this);
             item.NotifyOfPropertyChange("Description");
@@ -819,7 +963,7 @@ namespace VPet_Simulator.Windows
                     break;
                 case Food.FoodType.Drug:
                     GameSavesData.Statistics[(gdbe)"stat_bb_drug"] += item.Price;
-                    GameSavesData.Statistics[(gdbe)"stat_bb_drug_exp"] += item.Exp;
+                    GameSavesData.Statistics[(gdbe)"stat_bb_drug_exp"] += exp;
                     break;
                 case Food.FoodType.Snack:
                     GameSavesData.Statistics[(gdbe)"stat_bb_snack"] += item.Price;
@@ -1066,6 +1210,7 @@ namespace VPet_Simulator.Windows
                 int lv = 0;
                 int workcount = 0;
                 int sleepcount = 0;
+                int travelcount = 0;
                 int musiccount = 0;
                 int allcount = App.MainWindows.Count * 2 / 3;
                 foreach (var item in App.MainWindows)
@@ -1086,6 +1231,9 @@ namespace VPet_Simulator.Windows
                             break;
                         case Main.WorkingState.Sleep:
                             sleepcount++;
+                            break;
+                        case Main.WorkingState.Travel:
+                            travelcount++;
                             break;
                         case Main.WorkingState.Nomal:
                             if (item.Main.DisplayType.Name == "music")
@@ -1109,6 +1257,10 @@ namespace VPet_Simulator.Windows
                 else if (sleepcount > allcount)
                 {
                     SteamFriends.SetRichPresence("steam_display", "#Status_MUTI_Sleep");
+                }
+                else if (travelcount > allcount)
+                {
+                    SteamFriends.SetRichPresence("steam_display", "#Status_MUTI_Travel");
                 }
                 else if (musiccount > allcount)
                 {
@@ -1146,6 +1298,18 @@ namespace VPet_Simulator.Windows
                         case Main.WorkingState.Sleep:
                             SteamFriends.SetRichPresence("steam_display", "#Status_Sleep");
                             break;
+                        case Main.WorkingState.Travel:
+                            if (!string.IsNullOrWhiteSpace(obj.TravelName) && !string.IsNullOrWhiteSpace(obj.TravelItem))
+                            {
+                                SteamFriends.SetRichPresence("travel", obj.TravelName);
+                                SteamFriends.SetRichPresence("travelitem", obj.TravelItem);
+                                SteamFriends.SetRichPresence("steam_display", "#Status_Travel_Place");
+                            }
+                            else
+                            {
+                                SteamFriends.SetRichPresence("steam_display", "#Status_Travel");
+                            }
+                            break;
                         default:
                             if (obj.DisplayType.Name == "music")
                                 SteamFriends.SetRichPresence("steam_display", "#Status_Music");
@@ -1165,7 +1329,15 @@ namespace VPet_Simulator.Windows
                                         SteamFriends.SetRichPresence("idel", "闲逛".Translate());
                                         break;
                                 }
-                                SteamFriends.SetRichPresence("steam_display", "#Status_IDLE");
+                                if (!string.IsNullOrWhiteSpace(obj.RoomName))
+                                {
+                                    SteamFriends.SetRichPresence("roomname", obj.RoomName);
+                                    SteamFriends.SetRichPresence("steam_display", "#Status_Room_IDLE");
+                                }
+                                else
+                                {
+                                    SteamFriends.SetRichPresence("steam_display", "#Status_IDLE");
+                                }
                             }
                             break;
                     }
@@ -1609,6 +1781,7 @@ namespace VPet_Simulator.Windows
         {
             Path = Path.GroupBy(x => x.Item3.FullName, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToList();
+            Path = CoreMOD.SortModPaths(Path);
             MODPath = Path.Select(x => x.Item3).ToList();
             await Dispatcher.InvokeAsync(new Action(() => LoadingText.Content = "Loading MOD"));
             var blockedWorkshopMods = new List<string>();
@@ -1709,6 +1882,8 @@ namespace VPet_Simulator.Windows
             await Dispatcher.InvokeAsync(() => LoadingText.Content = "尝试加载动画和生成缓存\n该步骤可能会耗时比较长\n请耐心等待".Translate());
             Core.Save = GameSavesData.GameSave;
             Core.Graph = petloader.Graph(Set.Resolution, Dispatcher);
+            if (!Core.Graph.GraphsName.ContainsKey(GraphType.Default) && Set["gameconfig"].Remove("petgraph"))
+                File.WriteAllText(ExtensionValue.BaseDirectory + @$"\Setting{PrefixSave}.lps", Set.ToString());
             Main = await Dispatcher.InvokeAsync(() => new Main(Core));
             Main.Load_0_BaseConsole();
             Main.Load_2_TouchEvent();
@@ -1861,72 +2036,44 @@ namespace VPet_Simulator.Windows
                   Main.ToolBar?.LoadClean();
                   Main.WorkList(out List<Work> ws, out List<Work> ss, out List<Work> ps);
 
-                  if (ws.Count == 0)
+                  void BindWorkCategory(WpfMenuItem menu, Work.WorkType type, int count)
                   {
-                      Main.ToolBar!.MenuWork.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar!.MenuWork.MouseDoubleClick += (x, y) =>
+                      if (count == 0)
                       {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Work);
+                          menu.Visibility = Visibility.Collapsed;
+                          return;
+                      }
+                      menu.Click += (s, e) =>
+                      {
+                          if (e.OriginalSource == menu) ShowWorkMenu(type);
                       };
-                      Main.ToolBar.MenuWork.Click += (x, y) =>
+                      // 有快捷项时，分类是子菜单标题，WPF 不触发 Click。
+                      menu.PreviewMouseLeftButtonDown += (s, e) =>
                       {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuWork.Items.Count == 0)
-                              ShowWorkMenu(Work.WorkType.Work);
+                          if (menu.HasItems && e.OriginalSource is Visual source && (source == menu || menu.IsAncestorOf(source)))
+                          {
+                              e.Handled = true;
+                              ShowWorkMenu(type);
+                          }
                       };
-                  }
-                  if (ss.Count == 0)
-                  {
-                      Main.ToolBar.MenuStudy.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar.MenuStudy.MouseDoubleClick += (x, y) =>
+                      menu.PreviewKeyDown += (s, e) =>
                       {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Study);
-                      };
-                      Main.ToolBar.MenuStudy.Click += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuStudy.Items.Count == 0) ShowWorkMenu(Work.WorkType.Study);
+                          if (menu.HasItems && menu.IsKeyboardFocused && e.Key == System.Windows.Input.Key.Enter)
+                          {
+                              e.Handled = true;
+                              ShowWorkMenu(type);
+                          }
                       };
                   }
-                  if (ps.Count == 0)
-                  {
-                      Main.ToolBar.MenuPlay.Visibility = Visibility.Collapsed;
-                  }
-                  else
-                  {
-                      Main.ToolBar.MenuPlay.MouseDoubleClick += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          ShowWorkMenu(Work.WorkType.Play);
-                      };
-                      Main.ToolBar.MenuPlay.Click += (x, y) =>
-                      {
-                          Main.ToolBar.Visibility = Visibility.Collapsed;
-                          if (Main.ToolBar.MenuPlay.Items.Count == 0) ShowWorkMenu(Work.WorkType.Play);
-                      };
-                  }
-                  WorkStarMenu = new System.Windows.Controls.MenuItem()
+                  BindWorkCategory(Main.ToolBar!.MenuWork, Work.WorkType.Work, ws.Count);
+                  BindWorkCategory(Main.ToolBar.MenuStudy, Work.WorkType.Study, ss.Count);
+                  BindWorkCategory(Main.ToolBar.MenuPlay, Work.WorkType.Play, ps.Count);
+                  WorkStarMenu = new WpfMenuItem()
                   {
                       Header = "收藏".Translate(),
                       HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center,
                   };
-                  foreach (var w in WorkStar())
-                  {
-                      var mi = new System.Windows.Controls.MenuItem()
-                      {
-                          Header = w.NameTrans
-                      };
-                      mi.Click += (s, e) => Main.ToolBar.StartWork(w.Double(Set["workmenu"].GetInt("double_" + w.Name, 1)));
-                      WorkStarMenu.Items.Add(mi);
-                  }
+                  RefreshWorkStarMenus();
                   Main.ToolBar.MenuInteract.Items.Add(WorkStarMenu);
 
                   //加载主题:
@@ -2000,6 +2147,13 @@ namespace VPet_Simulator.Windows
                           }
                       }
                   }
+                  if (HashCheck)
+                      foreach (Food f in Foods)
+                          if (f.Price <= 0 && f.Exp > 0)
+                          {
+                              f.Exp = 0;
+                              f.CalRealPrice(this);
+                          }
                   Photos.ForEach(item => item.LoadUserInfo(this));
 
 
@@ -2078,7 +2232,8 @@ namespace VPet_Simulator.Windows
                   }
                   //每日礼盒
                   everydaygift();
-
+                  //旅行桌宠动画
+                  _ = TravelShowAsync(DateTime.Now.Hour > 22 ? 360000 : 3600000);
 
 
                   Main.TimeHandle += Handle_Music;
@@ -2136,41 +2291,20 @@ namespace VPet_Simulator.Windows
                           lastclicktime = DateTime.Now.Ticks;
                           var rt = GetClickText();
                           if (rt != null)
-                          {
-                              //聊天效果
-                              if (rt.Exp != 0)
-                              {
-                                  if (rt.Exp > 0)
-                                  {
-                                      GameSavesData.Statistics[(gint)"stat_say_exp_p"]++;
-                                  }
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_exp_d"]++;
-                              }
-                              if (rt.Likability != 0)
-                              {
-                                  if (rt.Likability > 0)
-                                      GameSavesData.Statistics[(gint)"stat_say_like_p"]++;
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_like_d"]++;
-                              }
-                              if (rt.Money != 0)
-                              {
-                                  if (rt.Money > 0)
-                                      GameSavesData.Statistics[(gint)"stat_say_money_p"]++;
-                                  else
-                                      GameSavesData.Statistics[(gint)"stat_say_money_d"]++;
-                              }
-                              Main.Core.Save!.EatFood(rt);
-                              Main.Core.Save!.Money += rt.Money;
-                              Main.SayRnd(rt.TranslateTextConvert(Main), desc: rt.FoodToDescription());
-                          }
+                              SayClickText(rt, useTalkBox: true);
                       }
                   };
                   Main.PlayVoiceVolume = Set.VoiceVolume;
                   Main.FunctionSpendHandle += StatisticsCalHandle;
                   InitializeEvaluationStatistics();
                   DisplayGrid.Child = Main;
+                  // 桌宠真正挂载并完成布局后再按真实 MGrid 尺寸校正一次边界
+                  Dispatcher.BeginInvoke(new Action(() =>
+                  {
+                      if (!IsLoaded || !IsVisible)
+                          return;
+                      MWController?.EnsureWindowInBounds();
+                  }), System.Windows.Threading.DispatcherPriority.Loaded);
                   Task.Run(async () =>
                   {
                       while (!Main.IsWorking)
@@ -2297,14 +2431,15 @@ namespace VPet_Simulator.Windows
                       Main.CleanState();
                       Main.DisplayToNomal();
                       var primary = ScreenTopology.GetPrimaryScreenRect(this);
-                      double w = MWController.GetWindowWidth();
-                      double h = MWController.GetWindowHeight();
-                      Left = primary.Left + (primary.Width - w) / 2;
-                      Top = primary.Top + (primary.Height - h) / 2;
+                      var petOffset = MWController.GetPetOffset();
+                      double w = MWController.GetPetWidth();
+                      double h = MWController.GetPetHeight();
+                      Left = primary.Left + (primary.Width - w) / 2 - petOffset.X;
+                      Top = primary.Top + (primary.Height - h) / 2 - petOffset.Y;
                       if (!MWController.AutoChangeWindow && !MWController.IsPrimaryScreen)
                       {
                           var bounds = MWController.GetEffectiveBounds();
-                          if (!bounds.Contains(new Point(Left + w / 2, Top + h / 2)))
+                          if (!bounds.Contains(new Point(Left + petOffset.X + w / 2, Top + petOffset.Y + h / 2)))
                           {
                               MWController.ResetScreenBorder();
                               winSetting?.UpdateMoveAreaText();
@@ -2352,7 +2487,9 @@ namespace VPet_Simulator.Windows
                   Main.MoveTimer.Elapsed += MoveTimer_Elapsed;
                   Main.SayProcess.Add(Main_OnSay);
                   Main.Event_TouchHead += Main_Event_TouchHead;
+                  Main.Event_TouchHead += () => ActivityLogs.Add(new ActivityLog("touch_head"));
                   Main.Event_TouchBody += Main_Event_TouchBody;
+                  Main.Event_TouchBody += () => ActivityLogs.Add(new ActivityLog("touch_body"));
 
                   HashCheck = HashCheck;
 
@@ -2588,7 +2725,7 @@ namespace VPet_Simulator.Windows
                       }
                   };
                   Event_NewDay += everydaygift;
-
+                  Event_NewDay += () => _ = TravelShowAsync(86400000);
                   //生日蛋糕的特殊功能
                   Event_TakeItem += MainWindow_Event_TakeItem;
                   //添加购买事件
@@ -2650,6 +2787,8 @@ namespace VPet_Simulator.Windows
                       if (!cm.SuccessLoad && cm.PluginScan?.Blocked != true)
                           if (cm.Tag.Contains("该模组已损坏"))
                               MessageBoxX.Show("模组 {0} 插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "该模组已损坏".Translate());
+                          else if (cm.Tag.Contains("缺少前置模组"))
+                              MessageBoxX.Show("模组 {0} 未加载\n{1}".Translate(cm.Name, cm.ErrorMessage), "缺少前置模组".Translate());
                           else if (Set.IsPassMOD(cm.Name) || !string.IsNullOrEmpty(cm.ErrorMessage))
                               MessageBoxX.Show("模组 {0} 的代码插件损坏\n虚拟桌宠模拟器未能成功加载该插件\n请联系MOD作者修复该问题".Translate(cm.Name) + '\n' + cm.ErrorMessage, "{0} 未加载代码插件".Translate(cm.Name));
                           else if (Set.IsMSGMOD(cm.Name))
@@ -2699,8 +2838,11 @@ namespace VPet_Simulator.Windows
                       Event_NewDay += like520;
                       like520();
                   }
-                  if (Set.DeBug)
-                      ActivityLogs.CollectionChanged += ActivityLogs_WriteFile;
+                  if (IsSteamUser && SteamApps.IsSubscribedToApp(2607340) && Photos.Find(x => x.Name == "旅行启程") is { IsUnlock: false } travelDlcPhoto)
+                  {
+                      travelDlcPhoto.Unlock(this);
+                  }
+                  ActivityLogs.CollectionChanged += ActivityLogs_CollectionChanged;
               });
 
 
@@ -2717,32 +2859,58 @@ namespace VPet_Simulator.Windows
             //}
 
         }
-        public static object LogsLock = new object();
-        private void ActivityLogs_WriteFile(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs? e)
+        internal event Action<string>? ActivityLogText;
+        private bool logPending;
+
+        private void ActivityLogs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            if (e != null)
-                if (e.NewItems != null)
-                {
-                    List<string> sb = new List<string>();
-                    foreach (ActivityLog log in e.NewItems)
-                    {
-                        sb.Add(log.ToString(Main));
-                    }
-                    string logPath = ExtensionValue.BaseDirectory + $"\\Logs{PrefixSave}.txt";
-                    lock (LogsLock)
-                    {
-                        if (File.Exists(logPath) && new FileInfo(logPath).Length > 1024 * 1024)
-                        {
-                            var allLines = File.ReadAllLines(logPath);
-                            if (allLines.Length > 2000)
-                            {
-                                File.WriteAllLines(logPath, allLines.Skip(allLines.Length - 2000));
-                            }
-                        }
-                        File.AppendAllLines(logPath, sb);
-                    }
-                }
+            // InsertItem 已串行通知。只在调试或查看日志时合并一批，空闲时不轮询。
+            if (logPending || e.NewStartingIndex < 0 || (!Set.DeBug && ActivityLogText == null)) return;
+            logPending = true;
+            _ = FlushActivityLogsAsync(e.NewStartingIndex);
         }
+
+        public static object LogsLock = new object();
+        private async Task FlushActivityLogsAsync(int start)
+        {
+            var display = ActivityLogText;
+            await Task.Delay(200).ConfigureAwait(false);
+            ActivityLog[] logs;
+            lock (ActivityLogs)
+            {
+                logPending = false;
+                logs = ActivityLogs.Skip(start).ToArray();
+            }
+            bool debug = Set.DeBug;
+            // 重新打开的面板已加载历史，不能再追加上一次打开时的批次。
+            if (!ReferenceEquals(display, ActivityLogText)) display = null;
+            if (!debug && display == null) return;
+            string text = FormatActivityLogs(logs, debug);
+            if (text.Length == 0) return;
+            display?.Invoke(text);
+            if (!debug) return;
+            try
+            {
+                string logPath = ExtensionValue.BaseDirectory + $"\\Logs{PrefixSave}.txt";
+                lock (LogsLock)
+                {
+                    if (File.Exists(logPath) && new FileInfo(logPath).Length > 1024 * 1024)
+                    {
+                        var allLines = File.ReadAllLines(logPath);
+                        if (allLines.Length > 2000)
+                            File.WriteAllLines(logPath, allLines.Skip(allLines.Length - 2000));
+                    }
+                    File.AppendAllText(logPath, text + Environment.NewLine);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 调试日志被占用或不可写时跳过，不影响游戏和存档。
+            }
+        }
+
+        internal string FormatActivityLogs(ActivityLog[] logs, bool debug) =>
+            string.Join(Environment.NewLine, logs.Where(log => debug || !log.IsDebug).Select(log => log.ToString(Main)));
 
         private void everydaygift()
         {
@@ -2775,6 +2943,60 @@ namespace VPet_Simulator.Windows
                     Main.Display("like520", AnimatType.Single, Main.DisplayNomal);
                 });
             }
+        }
+        /// <summary>
+        /// 旅行桌宠想要旅行内容
+        /// </summary>
+        private async Task TravelShowAsync(int maxDelayMilliseconds)
+        {            
+            if (Set["dailydata"][(gint)"everytravel"] == DateTime.Now.DayOfYear)
+            {
+                return;
+            }
+            Set["dailydata"][(gint)"everytravel"] = DateTime.Now.DayOfYear;
+            await Task.Delay(Function.Rnd.Next(10000, maxDelayMilliseconds)).ConfigureAwait(false);
+            while (CloseConfirm && !Main.IsIdel)
+            {
+                await Task.Delay(Function.Rnd.Next(5000, 60000)).ConfigureAwait(false);
+            }            
+            if (!CloseConfirm)
+            {
+                return;
+            }
+            if (Core?.Save?.Level < 15) return;
+            var rt = GetClickText("wanttravel");
+            if (rt == null)
+            {
+                return;
+            }
+            Main.looptimes = 0;
+            //开始播放动画
+            Main.Display("wanttravel", AnimatType.A_Start, Main.DisplayBLooping(5, (_) =>
+            {
+                ApplyClickTextEffects(rt);
+                var text = rt.TranslateTextConvert(Main);
+                if ((IsSteamUser && !SteamApps.IsSubscribedToApp(2607340)) || (!IsSteamUser && CoreMODs.Find(x => x.Name == "TravelPet") == null))
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        Button btn = new Button();
+                        btn.Content = "购买车票".Translate();
+                        btn.ToolTip = "前往购买 旅行桌宠DLC".Translate();
+                        btn.Margin = new Thickness(10, 2, 10, 0);
+                        btn.Style = FindResource("ThemedButtonStyle") as Style;
+                        btn.Click += (_, _) => ExtensionFunction.StartURL("https://store.steampowered.com/app/2607340/VPet_Travel_Pet/");
+                        Main.Say(text, btn, "travelsay", true);
+                    });
+                }
+                else
+                {
+                    Main.Say(text, "travelsay", true, desc: rt.FoodToDescription());
+                }
+                //动画播放完毕后解锁图片
+                var photo = Photos.Find(x => x.Name == "现在是,幻想时间");
+                if (photo != null && !photo.IsUnlock)
+                    photo.Unlock(this);
+            }));
         }
 
         private static (long, long, DirectoryInfo) GetWorkshopModPath(ISub workshop)
@@ -2963,6 +3185,7 @@ namespace VPet_Simulator.Windows
             }
             Main_Event_TouchHead();
             Main_Event_TouchBody();
+            ActivityLogs.Add(new ActivityLog("pinch"));
             Main.Display("pinch", AnimatType.A_Start, () =>
                Main.Display("pinch", AnimatType.B_Loop, DisplayPinch_loop));
             return true;
@@ -2984,15 +3207,57 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public List<Work> WorkStar()
         {
-            List<Work> works = new List<Work>();
-            foreach (var work in Core.Graph!.GraphConfig.Works)
-            {
-                if (Set["work_star"].GetBool(work.Name))
-                    works.Add(work);
-            }
-            return works;
+            var stars = Set["work_star"];
+            return Core.Graph!.GraphConfig.Works.FindAll(work => stars.GetBool(work.Name));
         }
-        public System.Windows.Controls.MenuItem WorkStarMenu = null!;
+        public WpfMenuItem WorkStarMenu = null!;
+
+        internal int GetWorkMultiplier(Work work, out int maximum)
+        {
+            maximum = work.GetMaxMultiplier(Core);
+            if (maximum == 0) return 0;
+            return Math.Clamp(Set["workmenu"].GetInt("double_" + work.Name, 1), 1, maximum);
+        }
+
+        public List<Work> RefreshWorkStarMenus()
+        {
+            var favorites = WorkStar();
+            var toolbar = Main.ToolBar!;
+            WorkStarMenu.Items.Clear();
+            foreach (var menu in new[] { toolbar.MenuWork, toolbar.MenuStudy, toolbar.MenuPlay })
+            {
+                for (int i = menu.Items.Count - 1; i >= 0; i--)
+                    if (menu.Items[i] is WpfMenuItem item && item.Tag == WorkStarMenu)
+                        menu.Items.RemoveAt(i);
+            }
+
+            foreach (var work in favorites)
+            {
+                var category = work.Type switch
+                {
+                    Work.WorkType.Work => toolbar.MenuWork,
+                    Work.WorkType.Study => toolbar.MenuStudy,
+                    Work.WorkType.Play => toolbar.MenuPlay,
+                    _ => null
+                };
+                var item = new WpfMenuItem { Header = work.NameTrans };
+                void Start(object sender, RoutedEventArgs e)
+                {
+                    int multiplier = GetWorkMultiplier(work, out _);
+                    if (multiplier > 0)
+                        toolbar.StartWork(work.Double(multiplier));
+                }
+                item.Click += Start;
+                WorkStarMenu.Items.Add(item);
+                if (category != null)
+                {
+                    var shortcut = new WpfMenuItem { Header = work.NameTrans, Tag = WorkStarMenu };
+                    shortcut.Click += Start;
+                    category.Items.Add(shortcut);
+                }
+            }
+            return favorites;
+        }
 
         public async void LevelUP(GameSave_VPet.LevelUpEventArgs args)
         {

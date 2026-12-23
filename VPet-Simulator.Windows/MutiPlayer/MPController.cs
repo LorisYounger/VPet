@@ -19,6 +19,8 @@ namespace VPet_Simulator.Windows
 
         private double GetWindowWidth()
         {
+            if (mp.DisplayGrid?.Child == null)
+                return 500 * ZoomRatio;
             if (mp.ActualWidth > 0)
                 return mp.ActualWidth;
             if (mp.Width > 0 && !double.IsNaN(mp.Width))
@@ -28,6 +30,8 @@ namespace VPet_Simulator.Windows
 
         private double GetWindowHeight()
         {
+            if (mp.DisplayGrid?.Child == null)
+                return 500 * ZoomRatio;
             if (mp.ActualHeight > 0)
                 return mp.ActualHeight;
             if (mp.Height > 0 && !double.IsNaN(mp.Height))
@@ -38,7 +42,9 @@ namespace VPet_Simulator.Windows
         private Rect GetEffectiveBounds()
         {
             var screens = ScreenTopology.GetScreens(mp);
-            var winRect = new Rect(mp.Left, mp.Top, GetWindowWidth(), GetWindowHeight());
+            double left = ScreenTopology.IsFinite(mp.Left) ? mp.Left : 0;
+            double top = ScreenTopology.IsFinite(mp.Top) ? mp.Top : 0;
+            var winRect = new Rect(left, top, GetWindowWidth(), GetWindowHeight());
 
             if (AutoChangeWindow)
                 return ScreenTopology.GetUnionBounds(screens, winRect);
@@ -80,9 +86,9 @@ namespace VPet_Simulator.Windows
                     GetWindowWidth(),
                     GetWindowHeight()
                 );
-                if (Math.Abs(mp.Left - clamped.X) > 0.5)
+                if (!ScreenTopology.IsFinite(mp.Left) || Math.Abs(mp.Left - clamped.X) > 0.5)
                     mp.Left = clamped.X;
-                if (Math.Abs(mp.Top - clamped.Y) > 0.5)
+                if (!ScreenTopology.IsFinite(mp.Top) || Math.Abs(mp.Top - clamped.Y) > 0.5)
                     mp.Top = clamped.Y;
             });
         }

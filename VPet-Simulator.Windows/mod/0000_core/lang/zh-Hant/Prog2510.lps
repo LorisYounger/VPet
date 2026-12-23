@@ -13,3 +13,6 @@ al_petsay#{name}說: {0}:|
 al_hostsay#{hostname}說: {0}:|
 al_take_item#{hostname}給{name}使用了 {0}:|
 al_console#控制台: {0}:|
+al_touch_head#{hostname}摸了摸{name}的頭:|
+al_touch_body#{hostname}摸了摸{name}的身體:|
+al_pinch#{hostname}捏了捏{name}的臉:|

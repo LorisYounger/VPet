@@ -4,6 +4,7 @@ using Panuon.WPF.UI;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VPet_Simulator.Windows.Interface;
 
 namespace VPet_Simulator.Windows.WinDesign.Gallery
@@ -74,18 +75,15 @@ namespace VPet_Simulator.Windows.WinDesign.Gallery
             Photo.Unlock(mw);
             var i = mw.winGallery!.AutoUniformGridImages.Children.IndexOf(this);
             mw.winGallery.AutoUniformGridImages.Children.Remove(this);
-            mw.winGallery.AutoUniformGridImages.Children.Insert(i, new UnLockedGalleryItemUc(Photo, mw));
+            var unlockedItem = new UnLockedGalleryItemUc(Photo, mw);
+            mw.winGallery.AutoUniformGridImages.Children.Insert(i, unlockedItem);
+            mw.winGallery.LoadSingleThumbnail(Photo, unlockedItem);
             mw.winGallery.Toast(
             message: "已解锁".Translate() + " " + Photo.TranslateName,
             icon: MessageBoxIcon.Info
             );
         }
 
-        private void this_Loaded(object sender, RoutedEventArgs e)
-        {
-            displayimage.Source = Photo.ConvertToGrayScale(
-                Photo.ConvertToThumbnail(Photo.GetImage(mw),
-               (int)(bbd.ActualWidth * 2), (int)(bbd.ActualHeight * 2)));
-        }
+        internal void SetThumbnail(BitmapSource? source) => displayimage.Source = source;
     }
 }
