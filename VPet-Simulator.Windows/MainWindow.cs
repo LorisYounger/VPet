@@ -1506,7 +1506,7 @@ namespace VPet_Simulator.Windows
             if (LastDiagnosisTime++ < Set.DiagnosisInterval)
                 return;//等待间隔
             LastDiagnosisTime = 0;
-            string _url = "https://report.exlb.net/VPET/Report";
+            string _url = "https://report.vpet.online/VPET/Report";
             //参数
             StringBuilder sb = new StringBuilder();
             sb.Append("action=data");

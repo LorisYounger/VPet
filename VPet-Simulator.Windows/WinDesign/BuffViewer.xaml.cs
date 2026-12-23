@@ -166,7 +166,7 @@ public partial class BuffViewer : Border, IDisposable
         {
             pinned = true;
             popup.IsOpen = true;
-            (category == 1 ? BenefitTab : category == 2 ? DebuffTab : category == 3 ? SpecialTab : AllTab).Focus();
+            (category == 1 ? BenefitTab : category == 2 ? DebuffTab : category == 3 ? SpecialTab : category == 4 ? OverviewTab : AllTab).Focus();
         }
     }
 
@@ -385,7 +385,7 @@ public partial class BuffViewer : Border, IDisposable
                 RefreshEntry();
                 return;
             }
-            if (row.Visibility != Visibility.Visible) continue;
+            if (category == 4 || row.Visibility != Visibility.Visible) continue;
             string duration;
             if (effect.EndTime == DateTime.MaxValue) duration = "永久".Translate();
             else
@@ -403,6 +403,86 @@ public partial class BuffViewer : Border, IDisposable
 
     private void FilterRows()
     {
+        bool overview = category == 4;
+        Rows.Visibility = overview ? Visibility.Collapsed : Visibility.Visible;
+        OverviewRows.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
+        if (overview)
+        {
+            OverviewRows.Children.Clear();
+            var template = (DataTemplate)Resources["OverviewRow"];
+            void AddOverview(string label, string? value, string accent, string? badgeBackground = null)
+            {
+                var item = (Border)template.LoadContent();
+                var accentBrush = (Brush)FindResource(accent);
+                ((Border)item.FindName("AccentBar")).Background = accentBrush;
+                ((TextBlock)item.FindName("LabelText")).Text = label;
+                var badge = (Border)item.FindName("ValueBadge");
+                if (value == null) badge.Visibility = Visibility.Collapsed;
+                else
+                {
+                    badge.Background = (Brush)FindResource(badgeBackground!);
+                    var valueText = (TextBlock)item.FindName("ValueText");
+                    valueText.Text = value;
+                    valueText.Foreground = accentBrush;
+                }
+                OverviewRows.Children.Add(item);
+            }
+            void AddModifier(string name, double value, bool higherIsBetter, bool multiplier = true)
+            {
+                double rounded = Math.Round(value, 4);
+                double baseline = multiplier ? 1 : 0;
+                if (rounded == baseline) return;
+                bool benefit = higherIsBetter ? rounded > baseline : rounded < baseline;
+                string text = multiplier ? "×" + rounded.ToString("G")
+                    : (rounded > 0 ? "+" : "") + rounded.ToString("0.##%");
+                AddOverview(name.Translate(), text,
+                    benefit ? "DARKPrimary" : "BuffDebuff",
+                    benefit ? "DARKPrimaryTrans4" : "BuffDebuffBackground");
+            }
+
+            if (mw.Main.AttributeModifier is { } modifiers)
+            {
+                AddModifier("体力获取倍率", modifiers.Strength, true);
+                AddModifier("饱腹度获取倍率", modifiers.Food, true);
+                AddModifier("口渴值获取倍率", modifiers.Drink, true);
+                AddModifier("心情获取倍率", modifiers.Feeling, true);
+                AddModifier("健康获取倍率", modifiers.Health, true);
+                AddModifier("体力消耗倍率", modifiers.StrengthCost, false);
+                AddModifier("饱腹度消耗倍率", modifiers.FoodCost, false);
+                AddModifier("口渴值消耗倍率", modifiers.DrinkCost, false);
+                AddModifier("心情消耗倍率", modifiers.FeelingCost, false);
+                AddModifier("健康消耗倍率", modifiers.HealthCost, false);
+                AddModifier("金钱收益倍率", modifiers.Money, true);
+                AddModifier("经验获取倍率", modifiers.Experience, true);
+                AddModifier("好感度获取倍率", modifiers.Likability, true);
+            }
+            var limits = mw.GameSavesData.GameSave.AttributeLimits;
+            AddModifier("体力／饱腹度／口渴值上限", limits.Strength, true, false);
+            AddModifier("心情上限", limits.Feeling, true, false);
+            if (efficiency != null)
+                AddModifier("状态效率", mw.Main.WorkEfficiency, true);
+
+            foreach (Expander row in Rows.Children)
+            {
+                var effect = (Buff.Effect)row.DataContext;
+                if (ReferenceEquals(effect, efficiency) || !mw.Buff.IsActivityActive(effect.Activity)
+                    || string.IsNullOrWhiteSpace(effect.EmptyString)) continue;
+                // 仅当效果没有内置数值时，ValuesText 才直接显示 EmptyString。
+                if (((TextBlock)row.FindName("ValuesText")).Text != effect.EmptyString) continue;
+                string label = string.IsNullOrWhiteSpace(effect.Name) ? effect.EmptyString
+                    : $"{((TextBlock)row.FindName("NameText")).Text}：{effect.EmptyString}";
+                AddOverview(label, null, AccentResource(effect));
+            }
+
+            if (OverviewRows.Children.Count == 0)
+            {
+                EmptyText.Text = "当前无生效修改".Translate();
+                EmptyText.Visibility = Visibility.Visible;
+            }
+            else EmptyText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         bool any = false;
         foreach (Expander row in Rows.Children)
         {
@@ -412,15 +492,21 @@ public partial class BuffViewer : Border, IDisposable
             row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             any |= visible;
         }
-        EmptyText.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        if (!any)
+        {
+            EmptyText.Text = "暂无 Buff".Translate();
+            EmptyText.Visibility = Visibility.Visible;
+        }
+        else EmptyText.Visibility = Visibility.Collapsed;
     }
 
     private void Category_Checked(object sender, RoutedEventArgs e)
     {
         category = int.Parse((string)((RadioButton)sender).Tag);
         if (!IsInitialized) return;
+        ListScroll.ScrollToTop();
         FilterRows();
-        UpdateRemainingTime();
+        if (category != 4) UpdateRemainingTime();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => popup.IsOpen = false;

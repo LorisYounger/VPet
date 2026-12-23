@@ -304,6 +304,11 @@ namespace VPet_Simulator.Windows.Interface
         IReadOnlyList<ulong> GetSteamFriendIds();
 
         /// <summary>
+        /// 获取当前 Steam 好友的基本信息（SteamID64、昵称、是否正在运行本游戏）；非 Steam 用户返回空集合
+        /// </summary>
+        IReadOnlyList<(ulong SteamId, string Name, bool IsPlayingThisGame)> GetSteamFriends();
+
+        /// <summary>
         /// 事件:购买或使用物品
         /// </summary>
         event Action<Food, int, string>? Event_TakeItemHandle;

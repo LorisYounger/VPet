@@ -908,7 +908,7 @@ namespace VPet_Simulator.Windows
         public async Task<string> GetVPetRoom(string action, int fixID = 0, ulong lobbyid = 0)
         {
             var checkkey = await GenerateAuthKey();
-            string RequestURL = $"https://report.exlb.net/VPET/{action}?hoststeamid={SteamID}&fixid={fixID}&lobbyid={lobbyid}&checkkey={Uri.EscapeDataString(checkkey)}";
+            string RequestURL = $"https://report.vpet.online/VPET/{action}?hoststeamid={SteamID}&fixid={fixID}&lobbyid={lobbyid}&checkkey={Uri.EscapeDataString(checkkey)}";
             using System.Net.Http.HttpClient client = new System.Net.Http.HttpClient();
             try
             {

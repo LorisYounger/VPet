@@ -200,7 +200,7 @@ namespace VPet_Simulator.Core
                     if (progress.Value != value) progress.Value = value;
                 }
                 UpdateText(Tlv, save.Level, "Lv {0:0}");
-                UpdateText(tExp, save.ExpBonus, "x{0:f2}");
+                UpdateText(tExp, save.ExpBonus * (m.AttributeModifier?.Experience ?? 1), "x{0:f2}");
                 UpdateText(tMoney, save.Money, "$ {0:N2}");
                 if (m.Core.Controller!.EnableFunction)
                 {

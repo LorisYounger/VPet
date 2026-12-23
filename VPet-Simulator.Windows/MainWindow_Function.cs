@@ -891,6 +891,11 @@ public partial class MainWindow : IMainWindow
     public IReadOnlyList<ulong> GetSteamFriendIds() =>
         IsSteamUser ? SteamFriends.GetFriends().Select(f => f.Id.Value).ToArray() : [];
 
+    public IReadOnlyList<(ulong SteamId, string Name, bool IsPlayingThisGame)> GetSteamFriends() =>
+        IsSteamUser
+            ? SteamFriends.GetFriends().Select(f => (f.Id.Value, f.Name ?? string.Empty, f.IsPlayingThisGame)).ToArray()
+            : [];
+
     /// <summary>
     /// 添加物品到物品栏 (自动合并)
     /// </summary>

@@ -34,7 +34,7 @@ namespace VPet_Simulator.Windows
         private static readonly HttpClient Client = new()
         {
             // BaseAddress = new Uri("http://localhost:5830/")
-            BaseAddress = new Uri("https://wsv.exlb.net/")
+            BaseAddress = new Uri("https://wsv.vpet.online/")
         };
 
         private static ILine fileHashCache = null!;
