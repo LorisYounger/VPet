@@ -1689,30 +1689,10 @@ namespace VPet_Simulator.Windows
                 // control position inside bounds
                 MWController = new MWController(this);
                 Core.Controller = MWController;
-                Task.Run(() =>
-                {
-                    double dist;
-                    if ((dist = Core.Controller!.GetWindowsDistanceLeft()) < 0)
-                    {
-                        Thread.Sleep(100);
-                        Dispatcher.Invoke(() => Left -= dist);
-                    }
-                    if ((dist = Core.Controller!.GetWindowsDistanceRight()) < 0)
-                    {
-                        Thread.Sleep(100);
-                        Dispatcher.Invoke(() => Left += dist);
-                    }
-                    if ((dist = Core.Controller!.GetWindowsDistanceUp()) < 0)
-                    {
-                        Thread.Sleep(100);
-                        Dispatcher.Invoke(() => Top -= dist);
-                    }
-                    if ((dist = Core.Controller!.GetWindowsDistanceDown()) < 0)
-                    {
-                        Thread.Sleep(100);
-                        Dispatcher.Invoke(() => Top += dist);
-                    }
-                });
+                MWController.ValidateAndRepairMoveArea();
+                MWController.EnsureWindowInBounds();
+                ContentRendered += MainWindow_InitialBoundsCheck;
+                ScreenTopology.DisplayChanged += OnDisplaySettingsChanged;
                 if (Set.TopMost)
                 {
                     Topmost = true;
@@ -2318,6 +2298,13 @@ namespace VPet_Simulator.Windows
                   Main.FunctionSpendHandle += StatisticsCalHandle;
                   InitializeEvaluationStatistics();
                   DisplayGrid.Child = Main;
+                  // 桌宠真正挂载并完成布局后再按真实 MGrid 尺寸校正一次边界
+                  Dispatcher.BeginInvoke(new Action(() =>
+                  {
+                      if (!IsLoaded || !IsVisible)
+                          return;
+                      MWController?.EnsureWindowInBounds();
+                  }), System.Windows.Threading.DispatcherPriority.Loaded);
                   Task.Run(async () =>
                   {
                       while (!Main.IsWorking)
@@ -2443,8 +2430,21 @@ namespace VPet_Simulator.Windows
                   {
                       Main.CleanState();
                       Main.DisplayToNomal();
-                      Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-                      Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
+                      var primary = ScreenTopology.GetPrimaryScreenRect(this);
+                      var petOffset = MWController.GetPetOffset();
+                      double w = MWController.GetPetWidth();
+                      double h = MWController.GetPetHeight();
+                      Left = primary.Left + (primary.Width - w) / 2 - petOffset.X;
+                      Top = primary.Top + (primary.Height - h) / 2 - petOffset.Y;
+                      if (!MWController.AutoChangeWindow && !MWController.IsPrimaryScreen)
+                      {
+                          var bounds = MWController.GetEffectiveBounds();
+                          if (!bounds.Contains(new Point(Left + petOffset.X + w / 2, Top + petOffset.Y + h / 2)))
+                          {
+                              MWController.ResetScreenBorder();
+                              winSetting?.UpdateMoveAreaText();
+                          }
+                      }
                   }));
                   m_menu.Items.Add(new MenuItem("反馈中心".Translate(), null, (x, y) => { new winReport(this).Show(); }));
                   if (Set.DeBug)
