@@ -176,7 +176,8 @@ public partial class MainWindow : IMainWindow
 
                 int GetBuyCount(Food food)
                 {
-                    if (stats.Data.TryGetValue($"buy_{food.Name}", out var value) && value != null)
+                    var value = stats.Find($"buy_{food.Name}");
+                    if (value != null)
                         return (int)value;
                     return 0;
                 }
@@ -768,12 +769,15 @@ public partial class MainWindow : IMainWindow
 
         // 日统计只用于最近 7/30 天，月统计则长期保留用于年度趋势。
         var cutoff = int.Parse($"{today.AddDays(-30):yyyyMMdd}");
-        foreach (var key in statistics.Data.Keys
-            .Where(x => x.StartsWith("eval_day_", StringComparison.Ordinal))
-            .ToList())
+        lock (statistics.Data)
         {
-            if (int.TryParse(key.Substring("eval_day_".Length), out var date) && date < cutoff)
-                statistics.Data.Remove(key);
+            foreach (var key in statistics.Data.Keys
+                .Where(x => x.StartsWith("eval_day_", StringComparison.Ordinal))
+                .ToList())
+            {
+                if (int.TryParse(key.Substring("eval_day_".Length), out var date) && date < cutoff)
+                    statistics.Data.Remove(key);
+            }
         }
     }
 

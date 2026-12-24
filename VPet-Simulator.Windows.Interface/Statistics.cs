@@ -16,9 +16,12 @@ namespace VPet_Simulator.Windows.Interface
         }
         public void AddRange(IEnumerable<ISub> subs)
         {
-            foreach (var sub in subs)
+            lock (Data)
             {
-                Data.Add(sub.Name, sub.info);
+                foreach (var sub in subs)
+                {
+                    Data.Add(sub.Name, sub.info);
+                }
             }
         }
         /// <summary>
@@ -74,15 +77,21 @@ namespace VPet_Simulator.Windows.Interface
         public SetObject this[string subName] { get => Find(subName) ?? new SetObject(); set => Set(subName, value); }
         public SetObject? Find(string subName)
         {
-            if (Data.TryGetValue(subName, out SetObject? value))
-                return value;
-            else
-                return null;
+            lock (Data)
+            {
+                if (Data.TryGetValue(subName, out SetObject? value))
+                    return value;
+                else
+                    return null;
+            }
         }
         public void Set(string subName, SetObject? value)
         {
             StatisticChanged?.Invoke(this, subName, value);
-            Data[subName] = value;
+            lock (Data)
+            {
+                Data[subName] = value;
+            }
         }
         /// <summary>
         /// 输出统计数据
@@ -90,10 +99,13 @@ namespace VPet_Simulator.Windows.Interface
         public List<Sub> ToSubs()
         {
             List<Sub> subs = new List<Sub>();
-            foreach (var item in Data)
+            lock (Data)
             {
-                if (item.Value == null) continue;
-                subs.Add(new Sub(item.Key, item.Value));
+                foreach (var item in Data)
+                {
+                    if (item.Value == null) continue;
+                    subs.Add(new Sub(item.Key, item.Value));
+                }
             }
             return subs;
         }

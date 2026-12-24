@@ -509,6 +509,7 @@ namespace VPet_Simulator.Windows
         private void Restart_Closed(object? sender, EventArgs? e)
         {
             CloseConfirm = false;
+            AutoSaveTimer?.Stop();
             try
             {
                 //关闭所有插件
@@ -782,6 +783,7 @@ namespace VPet_Simulator.Windows
         private void Window_Closed(object? sender, EventArgs? e)
         {
             CloseConfirm = false;
+            AutoSaveTimer?.Stop();
             try
             {
                 //关闭所有插件
