@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:VPet_Simulator.Windows" mc:Ignorable="d" MinWidth="300"
+        xmlns:ll="clr-namespace:LinePutScript.Localization.WPF;assembly=LinePutScript.Localization.WPF"
         xmlns:pu="https://opensource.panuon.com/wpf-ui" Title="winInputBox" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" Topmost="True" Style="{DynamicResource BaseWindowXStyle}" Background="{DynamicResource SecondaryLighter}"
         Closing="Window_Closing" Closed="Window_Closed" SizeToContent="WidthAndHeight">
@@ -18,7 +19,7 @@
                 TextWrapping="Wrap" />
         <TextBox x:Name="TextBoxInput" Grid.Row="1" Margin="20,0,20,10" VerticalAlignment="Top" FontSize="14" Style="{DynamicResource StandardTextBoxStyle}"
                 PreviewKeyDown="TextBoxInput_PreviewKeyDown" />
-        <Button Grid.Row="2" x:Name="ButtonOK" Content="确定" HorizontalAlignment="Right" Margin="5,0,0,0"
+        <Button Grid.Row="2" x:Name="ButtonOK" Content="{ll:Str 确定}" HorizontalAlignment="Right" Margin="5,0,0,0"
                 VerticalAlignment="Bottom" Height="30" Width="75" Foreground="{DynamicResource DARKPrimaryText}"
                 Background="{DynamicResource PrimaryDarker}" Click="ButtonYes_Click" FontSize="12"
                 pu:ButtonHelper.CornerRadius="5" />

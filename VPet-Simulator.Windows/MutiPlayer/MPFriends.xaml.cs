@@ -857,7 +857,7 @@ public partial class MPFriends : WindowX, IMPFriend
                 Panuon.WPF.UI.TextBoxHelper.SetWatermark(tbTalk, "和{0}说".Translate(friend.Name));
                 break;
             case 2:
-                Panuon.WPF.UI.TextBoxHelper.SetWatermark(tbTalk, "和大家说");
+                Panuon.WPF.UI.TextBoxHelper.SetWatermark(tbTalk, "和大家说".Translate());
                 break;
         }
     }

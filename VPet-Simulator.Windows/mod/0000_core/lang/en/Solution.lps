@@ -100,3 +100,19 @@ SubSettingModelType_Diagnostic#Diagnostics:|
 SubSettingModelType_Mod#Mods:|
 True#Yes:|
 False#No:|
+亮色#Light:|
+暗色#Dark:|
+目标目录#Target Directory:|
+设置目录#Set Directory:|
+请先设置桌宠目标目录以启用工具功能#Please set the VPet target directory first to enable tool features:|
+暂无存档或未选择存档#No save files found or no save selected:|
+基础显示#Basic Display:|
+模组#Mods:|
+设置文件#Settings File:|
+未保存#Unsaved:|
+没有设置或未选择设置#No settings found or no settings selected:|
+图像#Graphics:|
+定制#Custom:|
+无效的文件夹#Invalid folder:|
+错误#Error:|
+导出翻译文本#Export Translation Text:|

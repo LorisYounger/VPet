@@ -104,3 +104,38 @@ Item_Food_Other#Other:|
 前往更好买购买物品#Go to BetterBuy to purchase items:|
 总览#Overview:|
 当前无生效修改#No active modifiers:|
+刷新#Refresh:|
+备份#Backup:|
+Steam云#Steam Cloud:|
+Steam云备份存档, 跟随Steam账号保存#Steam Cloud backup save, synced with your Steam account:|
+Steam云存档文件不存在,请刷新后重试#Steam Cloud save file does not exist. Please refresh and try again:|
+加载失败#Load Failed:|
+读取Steam云存档失败,请稍后重试#Failed to read Steam Cloud save. Please try again later:|
+存档文件不存在,请刷新后重试#Save file does not exist. Please refresh and try again:|
+存档名称:{0}\n保存时间:{1}\n存档等级:{2}\n存档金钱:{3}\nHashCheck:{4}\n是否加载该备份存档? 当前游戏数据会丢失#Save Name: {0}\nSaved At: {1}\nSave Level: {2}\nSave Money: {3}\nHashCheck: {4}\nLoad this backup save? Current game data will be lost:|
+加载成功#Loaded Successfully:|
+已选择#Selected:|
+确认#Confirm:|
+确定#OK:|
+选择物品#Select Item:|
+未找到该固定ID,请检查输入#Fixed ID not found. Please check your input:|
+这个玩具好像不能玩耍呢#This toy doesn't seem playable:|
+存档不一致提示#Save Mismatch Notice:|
+动画加载错误,请尝试以下解决方法修复问题:\n	1. 删除游戏根目录`Cache`文件夹\n	2. 删除游戏根目录`mod\0000_core\pet`文件夹,并在Steam验证游戏完整性#Animation loading error. Please try the following steps to fix the issue:\n/tab1. Delete the `Cache` folder in the game root directory\n/tab2. Delete the `mod\0000_core\pet` folder in the game root directory, then verify integrity of game files on Steam:|
+生日蛋糕提问!#Birthday Cake Quiz!:|
+双份蛋糕#Double Cake:|
+答对啦! 奖励双份蛋糕!#Correct! Reward: Double Cake!:|
+ (兼容)# (Compatible):|
+ (版本低)# (Outdated):|
+ (版本高)# (Newer Version):|
+自动选择窗口#Auto-select Window:|
+和大家说#Say to everyone:|
+经测试,除正式版均无创意工坊权限,此功能仅作为展示#As tested, only the full release has Steam Workshop permissions. This feature is for display only:|
+特殊版无法上传创意工坊#Special editions cannot upload to Steam Workshop:|
+在所有工作区显示桌宠和访客#Show VPet and guests on all workspaces:|
+原生 Wayland 实验模式：长按提起后拖动。不支持自动走动、贴边、位置恢复和程序置顶；跨工作区显示请在桌面窗口菜单中设置。#Native Wayland experimental mode: long-press to pick up and drag. Automatic walking, edge snapping, position restore, and always-on-top are not supported; configure showing across workspaces in your desktop window menu.:|
+工作区#Workspaces:|
+重启后可用#Available after restart:|
+插件文件名冲突：{0} 与已加载的 {1} 同名。#Plugin filename conflict: {0} has the same name as already loaded {1}.:|
+{0} 仅支持 Windows 版桌宠。#{0} is only supported on the Windows version of VPet.:|
+{0} 读取失败，已使用默认设置。错误信息： {1}#Failed to load {0}; default settings have been used. Error: {1}:|

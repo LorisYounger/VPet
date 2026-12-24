@@ -101,7 +101,7 @@ internal static class WorkshopProbablyCheck
             void AppendCategories(IEnumerable<string> categories, string prefix = "")
             {
                 foreach (var group in categories.GroupBy(RiskLevel).OrderByDescending(x => x.Key))
-                    text.AppendLine(prefix + RiskLabels[group.Key].Translate() + ":\t" + string.Join(", ", group.Select(x => x.Translate())));
+                    text.AppendLine(prefix + RiskLabels[group.Key].Translate() + ":\t" + string.Join(", ", group.Select(x => x.Contains('#') ? (LocalizeCore.Find(x.Replace("#", "/id"))?.GetString() ?? x) : x.Translate())));
             }
             AppendCategories(Categories, "- ");
             if (!Blocked && Files.Count == 0) text.AppendLine("没有需要检测的代码 DLL".Translate());

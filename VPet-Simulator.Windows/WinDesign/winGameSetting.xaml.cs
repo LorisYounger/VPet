@@ -1076,7 +1076,7 @@ namespace VPet_Simulator.Windows
             }
             mods.GameVer = mw.version;
 #if DEMO
-            MessageBoxX.Show("经测试,除正式版均无创意工坊权限,此功能仅作为展示", "特殊版无法上传创意工坊");
+            MessageBoxX.Show("经测试,除正式版均无创意工坊权限,此功能仅作为展示".Translate(), "特殊版无法上传创意工坊".Translate());
 #endif
 
             uint currentAuthorId = SteamClient.SteamId.AccountId;
