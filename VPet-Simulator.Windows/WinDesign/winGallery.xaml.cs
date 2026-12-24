@@ -228,6 +228,8 @@ public partial class winGallery : WindowX
             {
                 bool termMatched = false;
                 string? transDesc = null;
+                var tags = p.Tags;
+                var tagsTrans = p.TagsTrans;
                 for (int i = 0; i < searchTerms.Length; i++)
                 {
                     var term = searchTerms[i];
@@ -238,6 +240,24 @@ public partial class winGallery : WindowX
                         termMatched = true;
                         break;
                     }
+                    for (int j = 0; j < tags.Count; j++)
+                    {
+                        if (tags[j].Equals(term, StringComparison.OrdinalIgnoreCase))
+                        {
+                            termMatched = true;
+                            break;
+                        }
+                    }
+                    if (termMatched) break;
+                    for (int j = 0; j < tagsTrans.Count; j++)
+                    {
+                        if (tagsTrans[j].Equals(term, StringComparison.OrdinalIgnoreCase))
+                        {
+                            termMatched = true;
+                            break;
+                        }
+                    }
+                    if (termMatched) break;
                     transDesc ??= p.Description.Translate();
                     if (transDesc.Contains(term, StringComparison.OrdinalIgnoreCase))
                     {
