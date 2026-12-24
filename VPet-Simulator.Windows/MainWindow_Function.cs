@@ -860,7 +860,7 @@ public partial class MainWindow : IMainWindow
     /// </summary>
     public async Task<string> GenerateAuthKey(bool forceRefresh = false)
     {
-        if (!IsSteamUser)
+        if (!IsSteamUser || !SteamClient.IsLoggedOn)
             return string.Empty;
 
         await authKeyLock.WaitAsync().ConfigureAwait(false);
@@ -872,8 +872,11 @@ public partial class MainWindow : IMainWindow
                 authKeyTicket = null;
             }
             // 保留句柄，避免生成后立即 Dispose 导致服务端收到已取消的票证。
-            if (authKeyTicket == null || authKeyTicket.Handle == 0)
+            if (authKeyTicket == null || authKeyTicket.Handle == 0 || authKeyTicket.Data is not { Length: > 0 })
+            {
+                authKeyTicket?.Dispose();
                 authKeyTicket = await SteamUser.GetAuthTicketForWebApiAsync("VPet").ConfigureAwait(false);
+            }
             return authKeyTicket?.Data is { Length: > 0 } data
                 ? Convert.ToHexString(data) : string.Empty;
         }
