@@ -555,6 +555,14 @@ namespace VPet_Simulator.Windows
             get => !this["gameconfig"].GetBool("opacityhitthrough");
             set => this["gameconfig"].SetBool("opacityhitthrough", !value);
         }
+        /// <summary>
+        /// 点击桌宠透明区域时自动鼠标穿透（默认开启）
+        /// </summary>
+        public bool AutoHitThrough
+        {
+            get => !this["gameconfig"].GetBool("noautohitthrough");
+            set => this["gameconfig"].SetBool("noautohitthrough", !value);
+        }
 
         public int GameScreenIndex
         {

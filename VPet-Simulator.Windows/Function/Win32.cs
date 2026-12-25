@@ -325,6 +325,58 @@ namespace VPet_Simulator.Windows
             [DllImport(LibraryName, CharSet = Properties.BuildCharSet, EntryPoint = "SetWindowLongPtr")]
             [Obsolete("请使用 SetWindowLongPtr 解决 x86 和 x64 需要使用不同方法")]
             public static extern IntPtr SetWindowLongPtr_x64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct POINT
+            {
+                public int X;
+                public int Y;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct RECT
+            {
+                public int Left;
+                public int Top;
+                public int Right;
+                public int Bottom;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            public struct RAWINPUTDEVICE
+            {
+                public ushort usUsagePage;
+                public ushort usUsage;
+                public uint dwFlags;
+                public IntPtr hwndTarget;
+            }
+
+            public const ushort HID_USAGE_PAGE_GENERIC = 0x01;
+            public const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
+            public const uint RIDEV_REMOVE = 0x00000001;
+            public const uint RIDEV_INPUTSINK = 0x00000100;
+            public const uint LWA_ALPHA = 0x00000002;
+            public const int VK_LBUTTON = 0x01;
+
+            [DllImport(LibraryName, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+            [DllImport(LibraryName)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            public static extern bool GetCursorPos(out POINT lpPoint);
+
+            [DllImport(LibraryName)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+            [DllImport(LibraryName)]
+            public static extern short GetAsyncKeyState(int vKey);
+
+            [DllImport(LibraryName, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            public static extern bool RegisterRawInputDevices(ref RAWINPUTDEVICE pRawInputDevices, uint uiNumDevices, uint cbSize);
+
             public const string LibraryName = "user32";
         }
 

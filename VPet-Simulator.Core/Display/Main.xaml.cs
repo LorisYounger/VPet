@@ -504,6 +504,11 @@ namespace VPet_Simulator.Core
         {
             if (e.LeftButton == MouseButtonState.Pressed)
                 return;
+            UpdateMouseWave(e.GetPosition(MainGrid));
+        }
+
+        public void UpdateMouseWave(Point p)
+        {
             isPress = false;
             if (rasetype >= 0 || State != WorkingState.Nomal)
                 return;
@@ -517,7 +522,6 @@ namespace VPet_Simulator.Core
             }
             wavespan = DateTime.Now;
             bool active = false;
-            var p = e.GetPosition(MainGrid);
 
             if (p.Y < 200)
             {

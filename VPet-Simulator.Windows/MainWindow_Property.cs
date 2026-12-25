@@ -22,7 +22,7 @@ public partial class MainWindow
     /// <summary>
     /// 版本号
     /// </summary>
-    public int version { get; } = 11085;
+    public int version { get; } = 11087;
     /// <summary>
     /// 版本号
     /// </summary>

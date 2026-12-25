@@ -80,3 +80,6 @@ LBGame制作组（虚拟桌宠模拟器的制作组）是一个效率高，产�
 透明度#Transparency:|
 搜索MOD#Search MOD:|
 {name}已经移动了足足{0}#{name} has moved a whopping {0}.:|
+透明穿透#Transparent Click-Through:|
+点击桌宠透明区域时鼠标穿透#Click through transparent areas of VPet:|
+点击桌宠透明空白处时鼠标穿透到下方窗口，不透明部分仍可正常交互#Clicks on transparent areas around VPet pass through to windows below, while opaque parts remain interactive.:|

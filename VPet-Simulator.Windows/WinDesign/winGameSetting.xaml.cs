@@ -186,6 +186,7 @@ namespace VPet_Simulator.Windows
 
             SwitchOpacityHitThrough.IsChecked = mw.Set.OpacityHitThrough;
             SwitchOpacity.IsChecked = mw.Set.OpacityMain;
+            SwitchAutoHitThrough.IsChecked = mw.Set.AutoHitThrough;
             OpacitySlider.Value = mw.Set.Opacity;
 
 #if X64
@@ -2184,6 +2185,14 @@ namespace VPet_Simulator.Windows
             if (!AllowChange)
                 return;
             mw.Set.OpacityHitThrough = SwitchOpacityHitThrough.IsChecked == true;
+        }
+
+        private void SwitchAutoHitThrough_Checked(object sender, RoutedEventArgs e)
+        {
+            if (!AllowChange)
+                return;
+            mw.Set.AutoHitThrough = SwitchAutoHitThrough.IsChecked == true;
+            mw.ApplyAutoHitThroughSetting();
         }
 
         private void SwitchOpacity_Checked(object sender, RoutedEventArgs e)

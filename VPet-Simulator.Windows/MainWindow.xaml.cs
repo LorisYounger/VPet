@@ -17,7 +17,10 @@ using System.Threading.Tasks;
 using System.Timers;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using VPet_Simulator.Core;
 using VPet_Simulator.Windows.Interface;
 using static VPet_Simulator.Core.GraphInfo;
@@ -623,6 +626,7 @@ namespace VPet_Simulator.Windows
                     winMutiPlayer.Close();
                 }
                 App.MainWindows.Remove(this);
+                SyncRawInputRegistration();
                 if (notifyIcon != null)
                 {
                     notifyIcon.Visible = false;
@@ -837,11 +841,27 @@ namespace VPet_Simulator.Windows
                     Marshal.StructureToPtr(styleStruct, lParam, false);
                     handled = true;
                 }
+                else if (msg == (int)Win32.WM.INPUT)
+                {
+                    long now = Environment.TickCount64;
+                    if (now - _lastRawInputTick >= 16)
+                    {
+                        _lastRawInputTick = now;
+                        for (int i = 0; i < App.MainWindows.Count; i++)
+                            App.MainWindows[i].UpdateAutoHitThrough();
+                    }
+                }
                 return IntPtr.Zero;
             });
+            ApplyAutoHitThroughSetting();
         }
         private readonly bool _dwmEnabled;
         private readonly IntPtr _hwnd;
+        private static long _lastRawInputTick;
+        private static IntPtr _rawInputHwnd;
+        private bool _exTransparent;
+        private bool _layeredAlphaInitialized;
+        private readonly byte[] _pixelBuffer = new byte[4];
         public bool HitThrough { get; private set; } = false;
         public bool MouseHitThrough
         {
@@ -853,36 +873,199 @@ namespace VPet_Simulator.Windows
             }
         }
         /// <summary>
+        /// 应用“透明区域自动鼠标穿透”开关
+        /// </summary>
+        public void ApplyAutoHitThroughSetting()
+        {
+            SyncRawInputRegistration();
+            if (!_dwmEnabled || AllowsTransparency || HitThrough)
+                return;
+            if (Set.AutoHitThrough)
+                UpdateAutoHitThrough();
+            else
+                SetWindowTransparentExStyle(false);
+        }
+
+        private static void SyncRawInputRegistration()
+        {
+            IntPtr target = IntPtr.Zero;
+            for (int i = 0; i < App.MainWindows.Count; i++)
+            {
+                var mw = App.MainWindows[i];
+                if (mw._dwmEnabled && !mw.AllowsTransparency && mw.Set.AutoHitThrough)
+                {
+                    target = mw._hwnd;
+                    break;
+                }
+            }
+            if (target == _rawInputHwnd)
+                return;
+
+            var device = new Win32.User32.RAWINPUTDEVICE
+            {
+                usUsagePage = Win32.User32.HID_USAGE_PAGE_GENERIC,
+                usUsage = Win32.User32.HID_USAGE_GENERIC_MOUSE,
+                dwFlags = target == IntPtr.Zero ? Win32.User32.RIDEV_REMOVE : Win32.User32.RIDEV_INPUTSINK,
+                hwndTarget = target
+            };
+            if (Win32.User32.RegisterRawInputDevices(ref device, 1, (uint)Marshal.SizeOf<Win32.User32.RAWINPUTDEVICE>()))
+                _rawInputHwnd = target;
+        }
+
+        private void SetWindowTransparentExStyle(bool enable)
+        {
+            if (_exTransparent == enable)
+                return;
+            _exTransparent = enable;
+            long ex = (long)Win32.User32.GetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE);
+            long next = enable
+                ? (ex | (long)Win32.ExtendedWindowStyles.WS_EX_LAYERED | (long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT)
+                : ((ex | (long)Win32.ExtendedWindowStyles.WS_EX_LAYERED) & ~(long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT);
+            Win32.User32.SetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE, (IntPtr)(int)next);
+            if (!_layeredAlphaInitialized)
+            {
+                // 首次为窗口附加 WS_EX_LAYERED 时必须初始化 LWA_ALPHA，否则系统默认 alpha=0 会导致整窗不可见
+                Win32.User32.SetLayeredWindowAttributes(_hwnd, 0, 255, Win32.User32.LWA_ALPHA);
+                _layeredAlphaInitialized = true;
+            }
+        }
+
+        private void UpdateAutoHitThrough()
+        {
+            if (!_dwmEnabled || AllowsTransparency || HitThrough || !Set.AutoHitThrough)
+                return;
+            if (!IsVisible || WindowState == WindowState.Minimized || PresentationSource.FromVisual(this) == null)
+                return;
+
+            bool leftPressed = (Win32.User32.GetAsyncKeyState(Win32.User32.VK_LBUTTON) & 0x8000) != 0;
+            // 提起拖拽或长按捏脸期间锁死不穿透，防止丢失捕获或松手事件
+            if (Mouse.Captured != null || (Main?.isPress == true && leftPressed))
+            {
+                SetWindowTransparentExStyle(false);
+                return;
+            }
+
+            if (!Win32.User32.GetCursorPos(out var pt) || !Win32.User32.GetWindowRect(_hwnd, out var rc))
+                return;
+
+            if (pt.X < rc.Left || pt.X >= rc.Right || pt.Y < rc.Top || pt.Y >= rc.Bottom)
+            {
+                SetWindowTransparentExStyle(true);
+                return;
+            }
+
+            Point hostPt = MGHost.PointFromScreen(new Point(pt.X, pt.Y));
+            bool opaque = false;
+            VisualTreeHelper.HitTest(
+                MGHost,
+                d => d is UIElement uie && (!uie.IsVisible || !uie.IsHitTestVisible || uie.Opacity <= 0.01)
+                    ? HitTestFilterBehavior.ContinueSkipSelfAndChildren
+                    : HitTestFilterBehavior.Continue,
+                res =>
+                {
+                    if (res.VisualHit is System.Windows.Controls.Image img)
+                    {
+                        if (IsImagePixelOpaque(img, MGHost.TransformToDescendant(img).Transform(hostPt)))
+                        {
+                            opaque = true;
+                            return HitTestResultBehavior.Stop;
+                        }
+                        // 上层图片该点透明时继续穿透查下层（如 FoodAnimatGrid / PetGrid2 / 旅行场景层）
+                        return HitTestResultBehavior.Continue;
+                    }
+                    opaque = true;
+                    return HitTestResultBehavior.Stop;
+                },
+                new PointHitTestParameters(hostPt));
+
+            SetWindowTransparentExStyle(!opaque);
+
+            // 点击穿透时仍支持头顶透明区域滑动摸头（左键未按下时）
+            if (!opaque && !leftPressed && Main?.MainGrid is { IsVisible: true } mainGrid)
+            {
+                Point gridPt = MGHost.TransformToDescendant(mainGrid).Transform(hostPt);
+                if (gridPt.X >= 0 && gridPt.X <= mainGrid.ActualWidth && gridPt.Y >= 0 && gridPt.Y < 200)
+                    Main.UpdateMouseWave(gridPt);
+            }
+        }
+
+        private bool IsImagePixelOpaque(System.Windows.Controls.Image img, Point ptImg)
+        {
+            if (img.Source is not BitmapSource bmp)
+                return false;
+
+            double iw = img.ActualWidth, ih = img.ActualHeight;
+            double bw = bmp.PixelWidth, bh = bmp.PixelHeight;
+            if (iw <= 0 || ih <= 0 || bw <= 0 || bh <= 0)
+                return false;
+
+            double rx = ptImg.X, ry = ptImg.Y, rw = iw, rh = ih;
+            if (img.Stretch == Stretch.Uniform)
+            {
+                double scale = Math.Min(iw / bw, ih / bh);
+                rw = bw * scale;
+                rh = bh * scale;
+                rx -= (iw - rw) * 0.5;
+                ry -= (ih - rh) * 0.5;
+            }
+            else if (img.Stretch == Stretch.UniformToFill)
+            {
+                double scale = Math.Max(iw / bw, ih / bh);
+                rw = bw * scale;
+                rh = bh * scale;
+                rx -= (iw - rw) * 0.5;
+                ry -= (ih - rh) * 0.5;
+            }
+            else if (img.Stretch == Stretch.None)
+            {
+                rw = bmp.Width;
+                rh = bmp.Height;
+                rx -= (iw - rw) * 0.5;
+                ry -= (ih - rh) * 0.5;
+            }
+
+            if (rx < 0 || ry < 0 || rx >= rw || ry >= rh)
+                return false;
+
+            int px = Math.Clamp((int)(rx * bw / rw), 0, bmp.PixelWidth - 1);
+            int py = Math.Clamp((int)(ry * bh / rh), 0, bmp.PixelHeight - 1);
+
+            if (bmp.Format == PixelFormats.Bgra32 || bmp.Format == PixelFormats.Pbgra32)
+            {
+                bmp.CopyPixels(new Int32Rect(px, py, 1, 1), _pixelBuffer, 4, 0);
+                return _pixelBuffer[3] > 10;
+            }
+            if (bmp.Format == PixelFormats.Bgr32 || bmp.Format == PixelFormats.Bgr24 || bmp.Format == PixelFormats.Rgb24)
+                return true;
+
+            var single = new CroppedBitmap(bmp, new Int32Rect(px, py, 1, 1));
+            new FormatConvertedBitmap(single, PixelFormats.Bgra32, null, 0).CopyPixels(_pixelBuffer, 4, 0);
+            return _pixelBuffer[3] > 10;
+        }
+        /// <summary>
         /// 设置点击穿透到后面透明的窗口
         /// </summary>
         public void SetTransparentHitThrough()
         {
             if (_dwmEnabled)
             {
-                //const int WS_EX_TRANSPARENT = 0x20;
-                //const int GWL_EXSTYLE = -20;
-                //IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                //uint extendedStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
-                //SetWindowLong(hwnd, GWL_EXSTYLE, extendedStyle | WS_EX_TRANSPARENT);
                 HitThrough = !HitThrough;
                 (notifyIcon.ContextMenuStrip!.Items.Find("NotifyIcon_HitThrough", false)!.First() as System.Windows.Forms.ToolStripMenuItem)!.Checked = HitThrough;
                 if (HitThrough)
                 {
-                    Win32.User32.SetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE,
-                        (IntPtr)(int)((long)Win32.User32.GetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE) | (long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT));
+                    SetWindowTransparentExStyle(true);
                     petHelper?.SetOpacity(false);
                     if (Set.OpacityHitThrough)
                         Opacity = Set.Opacity;
                 }
                 else
                 {
-                    Win32.User32.SetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE,
-                  (IntPtr)(int)((long)Win32.User32.GetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE) & ~(long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT));
                     petHelper?.SetOpacity(true);
-                    if (Set.OpacityMain)
-                        Opacity = Set.Opacity;
+                    Opacity = Set.OpacityMain ? Set.Opacity : 1;
+                    if (Set.AutoHitThrough)
+                        UpdateAutoHitThrough();
                     else
-                        Opacity = 1;
+                        SetWindowTransparentExStyle(false);
                 }
             }
         }
