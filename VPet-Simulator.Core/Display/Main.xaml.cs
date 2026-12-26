@@ -354,6 +354,9 @@ namespace VPet_Simulator.Core
         {
             isPress = true;
             CountNomal = 0;
+            bool onPet = false;
+            for (var d = e.OriginalSource as DependencyObject; d is Visual && d != MainGrid; d = VisualTreeHelper.GetParent(d))
+                if (d == PetGrid || d == PetGrid2) { onPet = true; break; }
             Task.Run(() =>
             {
                 var pth = DateTime.Now.Ticks;
@@ -370,7 +373,10 @@ namespace VPet_Simulator.Core
                         if (x.IsPress == true && x.Touch(mp) && x.DoAction())
                             return;
                     }
-                    DefaultPressAction?.Invoke();
+                    if (DefaultPressAction != null)
+                        DefaultPressAction.Invoke();
+                    else if (onPet)
+                        DisplayRaised();
                 }
                 else
                 {//历遍点击事件
