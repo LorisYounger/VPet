@@ -96,7 +96,7 @@ namespace VPet_Simulator.Windows
                 MessageBox.Show("缓存被其他软件删除,游戏无法继续运行\n请重启游戏重新生成缓存".Translate());
                 return;
             }
-            else if (expt.Contains("0x80070008"))
+            else if (expt.Contains("0x80070008") || expt.Contains("Win32Exception (8)"))
             {
                 MessageBox.Show("游戏内存不足,请修改设置中渲染分辨率以便降低内存使用".Translate());
                 return;

@@ -1996,6 +1996,11 @@ namespace VPet_Simulator.Windows
         {
             if (LBHave.SelectedIndex == -1)
                 return;
+            if (LBHave.SelectedIndex >= App.MutiSaves.Count)
+            {
+                LoadMutiUI();
+                return;
+            }
             var str = App.MutiSaves[LBHave.SelectedIndex];
             if (str.EndsWith(")") || App.MainWindows.FirstOrDefault(x => x.PrefixSave.Trim('-') == str) != null)
             {
@@ -2031,6 +2036,11 @@ namespace VPet_Simulator.Windows
         {
             if (LBHave.SelectedIndex == -1)
                 return;
+            if (LBHave.SelectedIndex >= App.MutiSaves.Count)
+            {
+                LoadMutiUI();
+                return;
+            }
             var str = App.MutiSaves[LBHave.SelectedIndex];
             if (str == "默认存档".Translate())
             {
@@ -2059,6 +2069,11 @@ namespace VPet_Simulator.Windows
         {
             if (LBHave.SelectedIndex == -1)
                 return;
+            if (LBHave.SelectedIndex >= App.MutiSaves.Count)
+            {
+                LoadMutiUI();
+                return;
+            }
             var str = App.MutiSaves[LBHave.SelectedIndex];
             foreach (var sp in new DirectoryInfo(ExtensionValue.BaseDirectory).GetFiles("startup_*"))
             {

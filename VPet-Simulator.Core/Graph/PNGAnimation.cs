@@ -123,6 +123,8 @@ namespace VPet_Simulator.Core
             {
                 using (var codec = SKCodec.Create(paths[0].FullName))
                 {
+                    if (codec == null)
+                        throw new InvalidDataException($"解码失败: {paths[0].Name}");
                     var info = codec.Info;
                     int w = info.Width;
                     int h = info.Height;
@@ -163,31 +165,15 @@ namespace VPet_Simulator.Core
                         int w = FrameWidth;
                         int h = FrameHeight;
 
-                        // Create a new bitmap to draw on
+                        // 顺序单帧解码并立即释放，避免整组动画并发解码叠加雪碧图造成原生内存峰值和失败泄漏
                         using (var combinedBitmap = new SKBitmap(w * paths.Length, h))
                         using (var canvas = new SKCanvas(combinedBitmap))
                         {
-                            // Draw the first image
-                            using (var firstImage = SKBitmap.Decode(paths[0].FullName))
+                            for (int i = 0; i < paths.Length; i++)
                             {
-                                canvas.DrawBitmap(firstImage, new SKRect(0, 0, w, h));
-                            }
-
-                            // Create an array to hold bitmaps for the remaining images
-                            SKBitmap[] bitmaps = new SKBitmap[paths.Length - 1];
-
-                            // Load and draw remaining images in parallel
-                            Parallel.For(1, paths.Length, i =>
-                            {
-                                var img = SKBitmap.Decode(paths[i].FullName);
-                                bitmaps[i - 1] = img; // Store the bitmap in the array
-                            });
-
-                            // Now draw the bitmaps onto the combined canvas
-                            for (int i = 0; i < bitmaps.Length; i++)
-                            {
-                                canvas.DrawBitmap(bitmaps[i], new SKRect(w * (i + 1), 0, w * (i + 2), h));
-                                bitmaps[i]?.Dispose();
+                                using var img = SKBitmap.Decode(paths[i].FullName)
+                                    ?? throw new InvalidDataException($"解码失败: {paths[i].Name}");
+                                canvas.DrawBitmap(img, new SKRect(w * i, 0, w * (i + 1), h));
                             }
 
                             // Save the combined image to the cache path
