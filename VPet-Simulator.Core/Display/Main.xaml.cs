@@ -338,7 +338,6 @@ namespace VPet_Simulator.Core
             {
                 Console.WriteLine("当前动画移动设计错误: 已到达边界 下侧\n动画名称: {0}\n距离: {1}".Translate(DisplayType.Name, Core.Controller!.GetWindowsDistanceDown()));
             }
-            MoveTimer.Start();
         }
         /// <summary>
         /// 默认点击事件
