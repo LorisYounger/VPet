@@ -59,7 +59,14 @@ public partial class MainWindow
         set
         {
             var previous = gameSavesData.Statistics;
+            if (IsSteamUser)
+                previous.StatisticChanged -= Statistics_StatisticChanged;
             gameSavesData = value;
+            if (IsSteamUser)
+            {
+                gameSavesData.Statistics.StatisticChanged -= Statistics_StatisticChanged;
+                gameSavesData.Statistics.StatisticChanged += Statistics_StatisticChanged;
+            }
             foreach (var host in UnifiedHosts)
                 host.OnSaveChanged(previous);
         }

@@ -2027,6 +2027,7 @@ namespace VPet_Simulator.Windows
                     TranslateText = "关注 {0} 谢谢喵".Translate(SteamClient.Name)
                 });
                 //Steam成就
+                GameSavesData.Statistics!.StatisticChanged -= Statistics_StatisticChanged;
                 GameSavesData.Statistics!.StatisticChanged += Statistics_StatisticChanged;
                 //Steam通知
                 SteamFriends.SetRichPresence("username", Core.Save!.Name);

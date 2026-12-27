@@ -2108,67 +2108,116 @@ namespace VPet_Simulator.Windows
                 MessageBoxX.Show("获取玩家游戏时间失败,请检查网络连接或稍后再试".Translate());
                 return;
             }
-            if (playtime == 0) return;
+            if (playtime <= 0) return;
+            long playtimeSeconds = (long)playtime * 60;
+            int playtimeHours = playtime / 60;
             if (mw.GameSavesData.HashCheck)
-            {//对于
-                int hours = mw.GameSavesData.Statistics![(gint)"stat_total_time"] / 60;
-                if (hours < playtime)
+            {
+                long minutes = mw.GameSavesData.Statistics[(gi64)"stat_total_time"] / 60;
+                if (minutes < playtime)
                 {
-                    mw.GameSavesData.Statistics[(gint)"stat_total_time"] = playtime * 60;
-                    MessageBoxX.Show("陪伴时长已更新".Translate() + $"\n{hours}Min->{playtime}Min", "修复成功".Translate());
+                    mw.GameSavesData.Statistics[(gi64)"stat_total_time"] = playtimeSeconds;
+                    MessageBoxX.Show("陪伴时长已更新".Translate() + $"\n{minutes}Min->{playtime}Min", "修复成功".Translate());
                 }
                 else
                     MessageBoxX.Show("当前游戏时间已经大于Steam服务器记录时间,无需修复".Translate());
-                if (mw.GameSavesData.GameSave.LikabilityMax < 100 + playtime)
-                    mw.GameSavesData.GameSave.LikabilityMax = 100 + playtime;
+                if (mw.GameSavesData.GameSave.LikabilityMax < 100 + playtimeHours)
+                    mw.GameSavesData.GameSave.LikabilityMax = 100 + playtimeHours;
             }
             else
             {
                 GameSave_v2 ogs = mw.GameSavesData;
-                mw.GameSavesData = new GameSave_v2(ogs.GameSave.Name);
-                mw.GameSavesData.Statistics[(gint)"stat_time"] = ogs.Statistics![(gint)"stat_time"];
-                mw.GameSavesData.Statistics[(gint)"stat_autobuy"] = ogs.Statistics![(gint)"stat_autobuy"];
-                mw.GameSavesData.Statistics[(gint)"autofeel"] = ogs.Statistics![(gint)"autofeel"];
-                mw.GameSavesData.Statistics[(gint)"stat_autogift"] = ogs.Statistics![(gint)"stat_autogift"];
-                mw.GameSavesData.Statistics[(gint)"stat_buytimes"] = ogs.Statistics![(gint)"stat_buytimes"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_food"] = ogs.Statistics![(gint)"stat_bb_food"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_drink"] = ogs.Statistics![(gint)"stat_bb_drink"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_drug"] = ogs.Statistics![(gint)"stat_bb_drug"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_drug_exp"] = ogs.Statistics![(gint)"stat_bb_drug_exp"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_snack"] = ogs.Statistics![(gint)"stat_bb_snack"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_functional"] = ogs.Statistics![(gint)"stat_bb_functional"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_meal"] = ogs.Statistics![(gint)"stat_bb_meal"];
-                mw.GameSavesData.Statistics[(gint)"stat_bb_gift"] = ogs.Statistics![(gint)"stat_bb_gift"];
-                mw.GameSavesData.Statistics[(gint)"stat_work_time"] = ogs.Statistics![(gint)"stat_work_time"];
-                mw.GameSavesData.Statistics[(gint)"stat_study_time"] = ogs.Statistics![(gint)"stat_study_time"];
-                mw.GameSavesData.Statistics[(gint)"stat_sleep_time"] = ogs.Statistics![(gint)"stat_sleep_time"];
-                mw.GameSavesData.Statistics[(gint)"stat_betterbuy"] = ogs.Statistics![(gint)"stat_betterbuy"];
+                var ngs = new GameSave_v2(ogs.GameSave.Name);
+                ngs.GameSave.HostName = ogs.GameSave.HostName;
+                ngs.Data = ogs.Data;
+                ngs.Data.Remove("hash");
+                ngs.GameSave.Event_LevelUp += mw.LevelUP;
 
-                mw.GameSavesData.Statistics[(gint)"stat_total_time"] = playtime * 60;
-                mw.GameSavesData.GameSave.Event_LevelUp += mw.LevelUP;
-
-                //同步等级
-                //按2小时=1级进行计算
+                //同步等级（按2小时=1级计算上限）
                 int newlevel = playtime / 120;
                 int newmaxlevel = 0;
                 if (newlevel > 0)
                 {
-                    while (newlevel > (newmaxlevel * 100 + 1000))
+                    while (newlevel > newmaxlevel * 100 + 1000)
                     {
-                        newlevel -= (newmaxlevel * 100 + 1000);
+                        newlevel -= newmaxlevel * 100 + 1000;
                         newmaxlevel++;
                     }
-                    mw.GameSavesData.GameSave.LevelMax = Math.Min(newmaxlevel, ogs.GameSave.LevelMax);
-                    mw.GameSavesData.GameSave.Level = Math.Min(newlevel + (ogs.GameSave.LevelMax - newmaxlevel) * 500, ogs.GameSave.Level);
+                    int oldLevelMax = Math.Max(0, ogs.GameSave.LevelMax);
+                    int oldLevel = Math.Max(1, ogs.GameSave.Level);
+                    if (oldLevelMax > newmaxlevel)
+                    {
+                        ngs.GameSave.LevelMax = newmaxlevel;
+                        ngs.GameSave.Level = newlevel;
+                    }
+                    else if (oldLevelMax == newmaxlevel)
+                    {
+                        ngs.GameSave.LevelMax = newmaxlevel;
+                        ngs.GameSave.Level = Math.Min(newlevel, oldLevel);
+                    }
+                    else
+                    {
+                        ngs.GameSave.LevelMax = oldLevelMax;
+                        ngs.GameSave.Level = Math.Min(oldLevel, oldLevelMax * 100 + 1000);
+                    }
                 }
-                //同步金钱
-                //根据当前等级计算金钱
-                int newmoney = (200 * mw.GameSavesData.GameSave.Level - 100) * mw.GameSavesData.GameSave.LevelMax + 1;
-                mw.GameSavesData.GameSave.Money = Math.Min(newmoney, ogs.GameSave.Money);
+                //同步金钱（根据当前等级计算上限）
+                double newmoney = (200.0 * ngs.GameSave.Level - 100.0) * (ngs.GameSave.LevelMax + 1);
+                ngs.GameSave.Money = double.IsFinite(ogs.GameSave.Money)
+                    ? Math.Clamp(ogs.GameSave.Money, 0, newmoney)
+                    : 0;
                 //好感度最大值(1h=+1)
-                mw.GameSavesData.GameSave.LikabilityMax += playtime;
-                //同步好感度
-                mw.GameSavesData.GameSave.Likability = ogs.GameSave.Likability;
+                ngs.GameSave.LikabilityMax += playtimeHours;
+                if (double.IsFinite(ogs.GameSave.Likability))
+                    ngs.GameSave.Likability = ogs.GameSave.Likability;
+
+                //保留全部正常统计项，丢弃脏键、负值、非有限数、超总时长子时长及越界值
+                foreach (var (key, value) in ogs.Statistics.Data)
+                {
+                    if (string.IsNullOrWhiteSpace(key) || value?.Value == null)
+                        continue;
+                    if (key is "autofeel" or "stat_time" or "stat_total_time" or "stat_money" or "stat_level" or "stat_likability")
+                        continue;
+                    double num;
+                    if (value.Value is string s)
+                    {
+                        if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out num))
+                            continue;
+                    }
+                    else
+                        num = value.GetDouble();
+                    if (!double.IsFinite(num) || num < 0)
+                        continue;
+                    if (key is "stat_work_time" or "stat_study_time" or "stat_sleep_time"
+                        or "eval_longest_session_seconds" or "eval_recent_7_days_seconds" or "eval_recent_30_days_seconds"
+                        || key.StartsWith("eval_day_", StringComparison.Ordinal)
+                        || key.StartsWith("eval_month_", StringComparison.Ordinal))
+                    {
+                        if (num > playtimeSeconds)
+                            continue;
+                    }
+                    else if (key is "eval_work_completion_rate" or "eval_study_completion_rate")
+                    {
+                        if (num > 1)
+                            continue;
+                    }
+                    else if (key != "stat_move_length" && (key.StartsWith("stat_", StringComparison.Ordinal) || key.StartsWith("buy_", StringComparison.Ordinal)))
+                    {
+                        if (num > int.MaxValue)
+                            continue;
+                    }
+                    ngs.Statistics.Data[key] = value;
+                }
+                ngs.Statistics[(gi64)"stat_total_time"] = playtimeSeconds;
+                ngs.Statistics["stat_money"] = (SetObject)ngs.GameSave.Money;
+                ngs.Statistics["stat_level"] = ngs.GameSave.Level;
+                ngs.Statistics["stat_likability"] = ngs.GameSave.Likability;
+
+                mw.GameSavesData = ngs;
+                mw.Core.Save = ngs.GameSave;
+                mw.HashCheck = true;
+                if (mw.IsSteamUser)
+                    SteamFriends.SetRichPresence("lv", $" (lv{ngs.GameSave.Level})");
 
                 MessageBoxX.Show("数据修复成功".Translate());
             }
