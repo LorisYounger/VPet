@@ -164,8 +164,8 @@ namespace VPet_Simulator.Core
 
             SayRndFunction = new Func<string, string>((x) => Core.Graph!.FindName(GraphType.Say) ?? Core.Graph!.FindName(GraphType.Default) ?? "");
 
-            if (!core.Controller!.EnableFunction)
-                Core.Save!.Mode = NoFunctionMOD;
+            if (!core.Controller!.EnableFunction && Core.Save != null)
+                Core.Save.Mode = NoFunctionMOD;
         }
 
 

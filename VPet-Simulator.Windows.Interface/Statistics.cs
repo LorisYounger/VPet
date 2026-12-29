@@ -20,7 +20,7 @@ namespace VPet_Simulator.Windows.Interface
             {
                 foreach (var sub in subs)
                 {
-                    Data.Add(sub.Name, sub.info);
+                    Data[sub.Name] = sub.info;
                 }
             }
         }

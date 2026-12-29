@@ -145,17 +145,27 @@ namespace VPet_Simulator.Windows
         private IEnumerable<SaveEntry> GetLocalSaveEntries()
         {
             var entries = new List<SaveEntry>();
-            var saves = new List<FileInfo>();
+            var saves = new List<(FileInfo File, SaveEntry.SourceType Source)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var pattern = $"Save{mw.PrefixSave}_*.lps";
-            var saveDir = Path.Combine(ExtensionValue.BaseDirectory, "Saves");
-            var backupDir = Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP");
 
-            if (Directory.Exists(saveDir))
-                saves.AddRange(new DirectoryInfo(saveDir).GetFiles(pattern));
-            if (Directory.Exists(backupDir))
-                saves.AddRange(new DirectoryInfo(backupDir).GetFiles(pattern));
+            void AddFromDir(string dir, SaveEntry.SourceType source)
+            {
+                if (!Directory.Exists(dir))
+                    return;
+                foreach (var fi in new DirectoryInfo(dir).GetFiles(pattern))
+                {
+                    if (seen.Add(fi.FullName))
+                        saves.Add((fi, source));
+                }
+            }
 
-            foreach (var file in saves.OrderByDescending(x => x.LastWriteTime))
+            AddFromDir(mw.SaveDirectory, SaveEntry.SourceType.Local);
+            AddFromDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves"), SaveEntry.SourceType.Local);
+            AddFromDir(mw.BackupDirectory, SaveEntry.SourceType.Backup);
+            AddFromDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP"), SaveEntry.SourceType.Backup);
+
+            foreach (var (file, source) in saves.OrderByDescending(x => x.File.LastWriteTime))
             {
                 try
                 {
@@ -163,7 +173,7 @@ namespace VPet_Simulator.Windows
                     var gs = new GameSave_v2(new LPS(lpsText));
                     entries.Add(new SaveEntry()
                     {
-                        Source = file.Directory?.Name == "Saves_BKP" ? SaveEntry.SourceType.Backup : SaveEntry.SourceType.Local,
+                        Source = source,
                         SaveId = Path.GetFileNameWithoutExtension(file.Name),
                         PetName = gs.GameSave.Name,
                         SaveTime = file.LastWriteTime,
@@ -187,11 +197,11 @@ namespace VPet_Simulator.Windows
             if (!mw.IsSteamUser)
                 return entries;
 
-            var steamFiles = SteamRemoteStorage.Files.ToList();
-            steamFiles = steamFiles
+            var cloudPrefix = $"VPetCloud/Save{mw.PrefixSave}_";
+            var steamFiles = SteamRemoteStorage.Files
                 .Where(x =>
-                    (x.StartsWith($"VPetCloud/Save{mw.PrefixSave}_"))
-                    && x.EndsWith(".lps"))
+                    x.StartsWith(cloudPrefix, StringComparison.OrdinalIgnoreCase)
+                    && x.EndsWith(".lps", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             foreach (var file in steamFiles)
@@ -277,7 +287,10 @@ namespace VPet_Simulator.Windows
                 if (!mw.SavesLoad(new LPS(lpsText)))
                     MessageBoxX.Show("存档损毁,无法加载该存档\n可能是上次储存出错或Steam云同步导致的\n请在设置中加载备份还原存档".Translate(), "存档损毁".Translate());
                 else
+                {
+                    mw.Save();
                     MessageBoxX.Show("加载成功".Translate());
+                }
             }
             catch (Exception ex)
             {

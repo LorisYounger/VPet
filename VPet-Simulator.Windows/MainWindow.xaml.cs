@@ -116,6 +116,8 @@ namespace VPet_Simulator.Windows
 
             Task.Run(async () =>
             {
+                try
+                {
                 //加载所有MOD
                 List<(long, long, DirectoryInfo)> Path = new();
                 Path.AddRange(new DirectoryInfo(ModPath).EnumerateDirectories()
@@ -415,6 +417,25 @@ namespace VPet_Simulator.Windows
                   }]);
                 // 内置处理器先执行，随后才轮到提前注册的插件处理器。
                 UnifiedItemRegistry.UseActionsReady();
+                }
+                catch (Exception e)
+                {
+                    HandleStartupException(e);
+                }
+            });
+        }
+
+        internal void HandleStartupException(Exception e)
+        {
+            Console.WriteLine(e);
+            Dispatcher.Invoke(() =>
+            {
+                string errstr = "游戏发生错误,可能是".Translate() + (string.IsNullOrWhiteSpace(CoreMOD.NowLoading) ?
+                    "游戏或者MOD".Translate() : $"MOD({CoreMOD.NowLoading})") +
+                    "导致的\n如有可能请发送 错误信息截图和引发错误之前的操作 给开发者:service@exlb.net\n感谢您对游戏开发的支持\n".Translate()
+                    + e.ToString();
+                MessageBoxX.Show(errstr, "游戏致命性错误".Translate() + ' ' + "启动错误".Translate(), Panuon.WPF.UI.MessageBoxIcon.Error);
+                Close();
             });
         }
 
@@ -641,68 +662,237 @@ namespace VPet_Simulator.Windows
 
         public void LoadLatestSave(string petname)
         {
-            if (Directory.Exists(ExtensionValue.BaseDirectory + @"\Saves"))
-            {
-                var ds = new List<string>(Directory.GetFiles(ExtensionValue.BaseDirectory + @"\Saves", $@"Save{PrefixSave}_*.lps"))
-                    .OrderBy(x =>
-                 {
-                     if (int.TryParse(x.Split('_').Last().Split('.')[0], out int i))
-                         return i;
-                     return 0;
-                 }).ToList();
+            int hashLookback = Set["gameconfig"].GetBool("noAutoCal") ? 2 : 10;
 
-                if (ds.Count != 0)
-                {
-                    int.TryParse(ds.Last().Split('_').Last().Split('.')[0], out int lastid);
-                    if (Set.SaveTimes < lastid)
-                    {
-                        Set.SaveTimes = lastid;
-                    }
-                }
-                for (int i = ds.Count - 1; i >= 0; i--)
-                {
-                    var latestsave = ds[i];
-                    if (latestsave != null)
-                    {
-                        if (TryLoadSaveFile(latestsave))
-                            return;
-                    }
-                }
+            if (TryLoadFromDirectory(SaveDirectory, hashLookback))
+                return;
 
-            }
+            var legacySaveDir = Path.Combine(ExtensionValue.BaseDirectory, "Saves");
+            if (CanInheritLegacySave && TryLoadFromDirectory(legacySaveDir, hashLookback))
+                return;
+
+            if (TryRecoverFromBackups(hashLookback))
+                return;
+
             var newSave = new GameSave_v2(petname.Translate());
             // 新建存档与读取已有存档共用 Buff、日程和物品的加载流程。
-            CheckBackupConsistency(newSave, "New Game");
             SavesLoad(newSave.ToLPS());
         }
 
-        /// <summary>
-        /// 尝试加载指定存档文件
-        /// </summary>
-        /// <param name="saveFilePath"></param>
-        /// <returns></returns>
-        private bool TryLoadSaveFile(string saveFilePath)
+        private bool TryLoadFromDirectory(string saveDir, int hashLookback)
         {
-            if (string.IsNullOrEmpty(saveFilePath))
+            if (!Directory.Exists(saveDir))
                 return false;
+
+            var ds = Directory.GetFiles(saveDir, $@"Save{PrefixSave}_*.lps")
+                .OrderBy(ParseSaveNumber).ToList();
+            if (ds.Count == 0)
+                return false;
+
+            int lastid = ParseSaveNumber(ds[^1]);
+            if (Set.SaveTimes < lastid)
+                Set.SaveTimes = lastid;
+
+            bool Commit(string content, GameSave_v2 gs, string name, bool checkBackup)
+            {
 #if !DEBUG
+                try
+                {
+#endif
+                if (checkBackup)
+                    CheckBackupConsistency(gs, name);
+                return SavesLoad(new LPS(content));
+#if !DEBUG
+                }
+                catch (Exception ex)
+                {
+                    MessageBoxX.Show("存档损毁,无法加载该存档\n可能是数据溢出/超模导致的".Translate() + '\n' + ex.Message, "存档损毁".Translate());
+                    return false;
+                }
+#endif
+            }
+
+            (string Name, string Content, GameSave_v2 Save)? fallback = null;
+            int lookbackRemaining = hashLookback;
+
+            for (int i = ds.Count - 1; i >= 0; i--)
+            {
+                var path = ds[i];
+                if (!TryReadSaveFile(path, out var content, out var gs))
+                    continue;
+
+                if (gs.HashCheck)
+                {
+                    if (Commit(content, gs, Path.GetFileName(path), checkBackup: fallback == null))
+                        return true;
+                    continue;
+                }
+
+                if (fallback == null)
+                {
+                    fallback = (Path.GetFileName(path), content, gs);
+                }
+                else if (--lookbackRemaining <= 0)
+                {
+                    if (Commit(fallback.Value.Content, fallback.Value.Save, fallback.Value.Name, checkBackup: true))
+                        return true;
+                    // 最新非 Hash 档加载失败时，继续用当前更早的有效档兜底
+                    fallback = null;
+                    if (Commit(content, gs, Path.GetFileName(path), checkBackup: false))
+                        return true;
+                }
+            }
+
+            return fallback.HasValue && Commit(fallback.Value.Content, fallback.Value.Save, fallback.Value.Name, checkBackup: true);
+        }
+
+        private static bool TryParseSaveText(string? content, out GameSave_v2 gs)
+        {
+            gs = null!;
+            if (string.IsNullOrWhiteSpace(content))
+                return false;
             try
             {
-#endif
-            var content = File.ReadAllText(saveFilePath);
-            GameSave_v2 gs = new GameSave_v2(new LPS(content));
-            // 检查备份一致性
-            CheckBackupConsistency(gs, new FileInfo(saveFilePath).Name);
-
-            if (SavesLoad(new LPS(content)))
-                return true;
-#if !DEBUG
+                var lps = new LPS(content);
+                bool hasHash = lps.FindLine("hash") != null || lps.FindLine("vpet")?.Find("hash") != null;
+                gs = new GameSave_v2(lps);
+                if (!hasHash)
+                    gs.HashCheckOff();
+                if (gs.GameSave == null)
+                    return false;
+                return !(gs.GameSave.Money == 0 && gs.GameSave.Likability == 0 && gs.GameSave.Exp == 0
+                    && gs.GameSave.StrengthDrink == 0 && gs.GameSave.StrengthFood == 0);
             }
             catch (Exception ex)
             {
-                MessageBoxX.Show("存档损毁,无法加载该存档\n可能是数据溢出/超模导致的".Translate() + '\n' + ex.Message, "存档损毁".Translate());
+                Console.WriteLine(ex);
+                return false;
             }
-#endif
+        }
+
+        private static bool TryReadSaveFile(string path, out string content, out GameSave_v2 gs)
+        {
+            content = string.Empty;
+            gs = null!;
+            try
+            {
+                content = File.ReadAllText(path);
+                return TryParseSaveText(content, out gs);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex);
+                return false;
+            }
+        }
+
+        private bool TryRecoverFromBackups(int hashLookback)
+        {
+            (string Source, DateTime Time, string Content, GameSave_v2 Save)? best = null;
+
+            void ConsiderCandidate(string source, DateTime time, string content, GameSave_v2 gs)
+            {
+                if (!best.HasValue
+                    || (gs.HashCheck && !best.Value.Save.HashCheck)
+                    || (gs.HashCheck == best.Value.Save.HashCheck && time > best.Value.Time))
+                    best = (source, time, content, gs);
+            }
+
+            void ScanLocalBackup(string dir)
+            {
+                if (!Directory.Exists(dir))
+                    return;
+                var files = new DirectoryInfo(dir).GetFiles($"Save{PrefixSave}_*.lps")
+                    .OrderByDescending(x => x.LastWriteTime);
+                (DateTime Time, string Content, GameSave_v2 Save)? fallback = null;
+                int lookbackRemaining = hashLookback;
+                foreach (var file in files)
+                {
+                    if (!TryReadSaveFile(file.FullName, out var content, out var gs))
+                        continue;
+                    if (gs.HashCheck)
+                    {
+                        ConsiderCandidate("备份".Translate(), file.LastWriteTime, content, gs);
+                        return;
+                    }
+                    if (fallback == null)
+                        fallback = (file.LastWriteTime, content, gs);
+                    else if (--lookbackRemaining <= 0)
+                        break;
+                }
+                if (fallback.HasValue)
+                    ConsiderCandidate("备份".Translate(), fallback.Value.Time, fallback.Value.Content, fallback.Value.Save);
+            }
+
+            ScanLocalBackup(BackupDirectory);
+            if (!best.HasValue && CanInheritLegacySave)
+                ScanLocalBackup(Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP"));
+
+            if (IsSteamUser)
+            {
+                try
+                {
+                    var cloudPrefix = $"VPetCloud/Save{PrefixSave}_";
+                    var steamFiles = SteamRemoteStorage.Files
+                        .Where(x => x.StartsWith(cloudPrefix, StringComparison.OrdinalIgnoreCase)
+                            && x.EndsWith(".lps", StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(ParseSteamSaveTime);
+                    (DateTime Time, string Content, GameSave_v2 Save)? fallback = null;
+                    int lookbackRemaining = hashLookback;
+                    foreach (var file in steamFiles)
+                    {
+                        try
+                        {
+                            var data = SteamRemoteStorage.FileRead(file);
+                            if (data == null || data.Length == 0)
+                                continue;
+                            var content = System.Text.Encoding.UTF8.GetString(data);
+                            if (!TryParseSaveText(content, out var gs))
+                                continue;
+                            var time = ParseSteamSaveTime(file);
+                            if (gs.HashCheck)
+                            {
+                                ConsiderCandidate("Steam云".Translate(), time, content, gs);
+                                fallback = null;
+                                break;
+                            }
+                            if (fallback == null)
+                                fallback = (time, content, gs);
+                            else if (--lookbackRemaining <= 0)
+                                break;
+                        }
+                        catch (Exception ex) { Console.WriteLine(ex); }
+                    }
+                    if (fallback.HasValue)
+                        ConsiderCandidate("Steam云".Translate(), fallback.Value.Time, fallback.Value.Content, fallback.Value.Save);
+                }
+                catch (Exception ex) { Console.WriteLine(ex); }
+            }
+
+            if (!best.HasValue)
+                return false;
+
+            var timeText = best.Value.Time == DateTime.MinValue ? "-" : best.Value.Time.ToString("yyyy-MM-dd HH:mm:ss");
+            var levelText = $"{best.Value.Save.GameSave.Level} (x{best.Value.Save.GameSave.LevelMax})";
+            var prompt = "未找到可用的本地存档,检测到最新备份存档\n来源:{0}\n存档名称:{1}\n保存时间:{2}\n存档等级:{3}\n存档金钱:{4:f2}\nHashCheck:{5}\n是否恢复该备份存档? 选择否将新建存档"
+                .Translate(best.Value.Source, best.Value.Save.GameSave.Name, timeText, levelText, best.Value.Save.GameSave.Money, best.Value.Save.HashCheck ? "Pass" : "Fail");
+            var answer = Dispatcher.Invoke(() => MessageBoxX.Show(prompt, "检测到备份存档".Translate(), MessageBoxButton.YesNo, Panuon.WPF.UI.MessageBoxIcon.Info));
+            if (answer != MessageBoxResult.Yes)
+                return false;
+
+            try
+            {
+                if (SavesLoad(new LPS(best.Value.Content)))
+                {
+                    Directory.CreateDirectory(SaveDirectory);
+                    WriteFileAtomic(Path.Combine(SaveDirectory, $"Save{PrefixSave}_{Set.SaveTimesPP}.lps"), best.Value.Content);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex);
+            }
             return false;
         }
 
@@ -711,12 +901,18 @@ namespace VPet_Simulator.Windows
         /// </summary>
         private void CheckBackupConsistency(GameSave_v2 gs, string currentName)
         {
-            if (!Directory.Exists(ExtensionValue.BaseDirectory + @"\Saves_BKP"))
-                return;
+            var backupDir = BackupDirectory;
+            FileInfo? bks = null;
             try
             {
-                var bks = new DirectoryInfo(ExtensionValue.BaseDirectory + @"\Saves_BKP")
-                    .GetFiles($"Save{PrefixSave}_*.lps").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+                if (Directory.Exists(backupDir))
+                    bks = new DirectoryInfo(backupDir).GetFiles($"Save{PrefixSave}_*.lps").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+                if (bks == null && CanInheritLegacySave)
+                {
+                    var legacyBackupDir = Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP");
+                    if (Directory.Exists(legacyBackupDir))
+                        bks = new DirectoryInfo(legacyBackupDir).GetFiles($"Save{PrefixSave}_*.lps").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+                }
                 if (bks != null)
                 {
                     try
@@ -779,8 +975,15 @@ namespace VPet_Simulator.Windows
 
         private void AutoSaveTimer_Elapsed(object? sender, ElapsedEventArgs? e)
         {
-            CheckGalleryUnlock();
-            Save();
+            try
+            {
+                CheckGalleryUnlock();
+                Save();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex);
+            }
         }
 
 

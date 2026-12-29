@@ -23,7 +23,14 @@ namespace VPet_Simulator.Windows
             base.DispatcherUnhandledException += (s, e) => { e.Handled = true; UnhandledException(e.Exception, false); };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => { UnhandledException((e.ExceptionObject as Exception)!, true); };
 #endif
-            //AppDomain.CurrentDomain.AssemblyResolve += CurrentDomain_AssemblyResolve;
+            SessionEnding += (_, _) =>
+            {
+                foreach (var mw in MainWindows.ToArray())
+                {
+                    try { mw.Save(); }
+                    catch (Exception ex) { Console.WriteLine(ex); }
+                }
+            };
         }
         public static string[] Args { get; set; } = [];
         /// <summary>

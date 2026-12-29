@@ -45,7 +45,7 @@ public partial class SaveViewModel : ViewModelBase
             if (Directory.Exists(saveDirectory) is false)
                 return;
             foreach (
-                var file in Directory.EnumerateFiles(saveDirectory).Where(s => s.EndsWith(".lps"))
+                var file in Directory.EnumerateFiles(saveDirectory, "*.lps", SearchOption.AllDirectories)
             )
             {
                 var lps = new LPS(File.ReadAllText(file));

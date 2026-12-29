@@ -87,37 +87,37 @@ public class ScheduleTask : IDisposable
             var schedule = mw.GameSavesData.Data["schedule"];
             while (schedule.Contains(i.ToString()))
             {
-                var sub = schedule[(gstr)i.ToString()]?.Split(',');
-                if (sub == null)
-                {
-                    i++;
+                var raw = schedule[(gstr)i.ToString()];
+                i++;
+                if (string.IsNullOrEmpty(raw))
                     continue;
-                }
-                if (sub[0] == "rest")
+                int sep = raw.LastIndexOf(',');
+                if (sep <= 0 || !int.TryParse(raw.AsSpan(sep + 1), out int value))
+                    continue;
+                string name = raw.Substring(0, sep);
+                if (name == "rest")
                 {
-                    ScheduleItems.Add(new RestScheduleItem(this, int.Parse(sub[1])));
+                    ScheduleItems.Add(new RestScheduleItem(this, value));
                 }
                 else
                 {
-                    Work? work = mw.Core.Graph!.GraphConfig.Works.Find(w => w.Name == sub[0]);
+                    Work? work = mw.Core.Graph!.GraphConfig.Works.Find(w => w.Name == name);
                     if (work != null)
                     {
-                        int dbl = int.Parse(sub[1]);
                         switch (work.Type)
                         {
                             case WorkType.Work:
-                                ScheduleItems.Add(new WorkScheduleItem(this, work, dbl));
+                                ScheduleItems.Add(new WorkScheduleItem(this, work, value));
                                 break;
                             case WorkType.Study:
-                                ScheduleItems.Add(new StudyScheduleItem(this, work, dbl));
+                                ScheduleItems.Add(new StudyScheduleItem(this, work, value));
                                 break;
                             case WorkType.Play:
-                                ScheduleItems.Add(new PlayScheduleItem(this, work, dbl));
+                                ScheduleItems.Add(new PlayScheduleItem(this, work, value));
                                 break;
                         }
                     }
                 }
-                i++;
             }
             if (mw.GameSavesData.Data.ContainsLine("schedule_work"))
             {

@@ -309,6 +309,53 @@ namespace VPet_Simulator.Windows
             return DateTime.MinValue;
         }
 
+        internal static int ParseSaveNumber(string path)
+            => int.TryParse(Path.GetFileNameWithoutExtension(path).Split('_').Last(), out int i) ? i : 0;
+
+        internal static void WriteFileAtomic(string path, string content)
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, content);
+            File.Move(tmp, path, true);
+        }
+
+        private ulong SaveSteamID
+        {
+            get
+            {
+                if (IsSteamUser && SteamID > 0)
+                    return SteamID;
+                if (Set != null && Set.SteamID > 0)
+                    return (ulong)Set.SteamID;
+                var root = Path.Combine(ExtensionValue.BaseDirectory, "Saves");
+                if (Directory.Exists(root))
+                {
+                    ulong singleId = 0;
+                    foreach (var dir in Directory.EnumerateDirectories(root))
+                    {
+                        if (!ulong.TryParse(Path.GetFileName(dir), out ulong id) || id == 0)
+                            continue;
+                        if (singleId != 0)
+                            return 0;
+                        singleId = id;
+                    }
+                    return singleId;
+                }
+                return 0;
+            }
+        }
+
+        internal string SaveDirectory => SaveSteamID > 0
+            ? Path.Combine(ExtensionValue.BaseDirectory, "Saves", SaveSteamID.ToString())
+            : Path.Combine(ExtensionValue.BaseDirectory, "Saves");
+
+        internal string BackupDirectory => SaveSteamID > 0
+            ? Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP", SaveSteamID.ToString())
+            : Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP");
+
+        internal bool CanInheritLegacySave => SaveSteamID > 0
+            && (Set == null || Set.SteamID == 0 || (ulong)Set.SteamID == SaveSteamID);
+
         private readonly object saveLock = new();
         //private DateTime timecount = DateTime.Now;
         /// <summary>
@@ -316,31 +363,51 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void Save()
         {
+            if (Core?.Save == null || Set == null)
+                return;
+
             Point? lastPoint = null;
-            if (Set != null)
+            double? voiceVolume = null;
+            bool onUiThread = Dispatcher.CheckAccess();
+            if (onUiThread)
             {
-                if (Dispatcher.CheckAccess())
-                    lastPoint = new Point(Left, Top);
-                else if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+                lastPoint = new Point(Left, Top);
+                if (Main != null)
+                    voiceVolume = Main.PlayVoiceVolume;
+            }
+            else if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            {
+                try
                 {
-                    try { lastPoint = Dispatcher.Invoke(() => new Point(Left, Top)); }
-                    catch (TaskCanceledException) { }
+                    Dispatcher.Invoke(() =>
+                    {
+                        lastPoint = new Point(Left, Top);
+                        if (Main != null)
+                            voiceVolume = Main.PlayVoiceVolume;
+                    });
+                }
+                catch (TaskCanceledException) { }
+            }
+
+            void SavePlugin(Action save)
+            {
+                try { save(); }
+                catch (Exception e)
+                {
+                    if (onUiThread)
+                        MessageBox.Show(e.ToString(), "由于插件引起的保存错误".Translate());
+                    else
+                        Console.WriteLine(e);
                 }
             }
 
-            try
-            {
-                //保存插件
-                foreach (MainPlugin mp in Plugins)
-                    mp.Save();
-                foreach (var uh in UnifiedHosts)
-                    uh.Plugin.Save();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.ToString(), "由于插件引起的保存错误".Translate());
-            }
+            foreach (MainPlugin mp in Plugins)
+                SavePlugin(mp.Save);
+            foreach (var uh in UnifiedHosts)
+                SavePlugin(uh.Plugin.Save);
 
+            string savesdata;
+            int backupMax;
             lock (saveLock)
             {
                 //保存日程表
@@ -350,99 +417,78 @@ namespace VPet_Simulator.Windows
                 //保存物品栏
                 foreach (var v in GameSavesData.Data.Assemblage.Keys.Where(x => x.StartsWith("item")).ToArray())
                     GameSavesData.Data.Remove(v);
-                for (int i = 0; i < Items.Count; i++)
+                var items = Items.ToArray();
+                for (int i = 0; i < items.Length; i++)
+                    GameSavesData.Data.Add(LPSConvert.SerializeObjectToLine<Line>(items[i], "item" + i.ToString()));
+
+                //先序列化存档，确保成功后再递增编号并落盘
+                var saveslps = GameSavesData.ToLPS();
+                savesdata = saveslps.ToString() ?? string.Empty;
+                if (string.IsNullOrEmpty(savesdata))
+                    return;
+
+                var st = Set.SaveTimesPP;
+                backupMax = Set.BackupSaveMaxNum;
+                if (voiceVolume.HasValue)
+                    Set.VoiceVolume = voiceVolume.Value;
+                if (Main != null)
                 {
-                    GameSavesData.Data.Add(LPSConvert.SerializeObjectToLine<Line>(Items[i], "item" + i.ToString()));
+                    List<string> list = new List<string>();
+                    Foods.FindAll(x => x.Star).ForEach(x => list.Add(x.Name));
+                    Set["betterbuy"]["star"].info = string.Join(",", list);
                 }
-                //游戏存档
-                if (Set != null)
+                if (lastPoint.HasValue)
+                    Set.StartRecordLastPoint = lastPoint.Value;
+
+                var settingPath = Path.Combine(ExtensionValue.BaseDirectory, $"Setting{PrefixSave}.lps");
+                var settingTmp = settingPath + ".tmp";
+                File.WriteAllText(settingTmp, Set.ToString());
+                if (PrefixSave == "" && File.Exists(settingPath) && new FileInfo(settingPath).Length >= 10)
+                    File.Move(settingPath, Path.Combine(ExtensionValue.BaseDirectory, "Setting.bkp"), true);
+                File.Move(settingTmp, settingPath, true);
+
+                var saveDir = SaveDirectory;
+                var backupDir = BackupDirectory;
+                Directory.CreateDirectory(saveDir);
+                Directory.CreateDirectory(backupDir);
+
+                WriteFileAtomic(Path.Combine(saveDir, $"Save{PrefixSave}_{st}.lps"), savesdata);
+                int hash = Math.Abs(saveslps.GetHashCode() % 255);
+                WriteFileAtomic(Path.Combine(backupDir, $"Save{PrefixSave}_{hash:X}.lps"), savesdata);
+
+                //新档落盘成功后再清理超出上限的旧存档
+                var ds = Directory.GetFiles(saveDir, $"Save{PrefixSave}_*.lps")
+                    .OrderBy(ParseSaveNumber).ToList();
+                while (ds.Count > backupMax)
                 {
-                    var st = Set.SaveTimesPP;
-                    if (Main != null)
+                    File.Delete(ds[0]);
+                    ds.RemoveAt(0);
+                }
+            }
+
+            //Steam云存档放在锁外执行，避免阻塞本地落盘和退出流程
+            if (IsSteamUser)
+            {
+                try
+                {
+                    var cloudPrefix = $"VPetCloud/Save{PrefixSave}_";
+                    if (SteamRemoteStorage.FileWrite($"{cloudPrefix}{(DateTime.Now.Ticks / 60000):X}.lps", Encoding.UTF8.GetBytes(savesdata)))
                     {
-                        Set.VoiceVolume = Main.PlayVoiceVolume;
-                        List<string> list = new List<string>();
-                        Foods.FindAll(x => x.Star).ForEach(x => list.Add(x.Name));
-                        Set["betterbuy"]["star"].info = string.Join(",", list);
-                        //GameSavesData.Statistics[(gint)"stat_time"] = (int)(DateTime.Now - timecount).TotalMinutes;
-                        //timecount = DateTime.Now;
-                    }
-                    if (lastPoint.HasValue)
-                        Set.StartRecordLastPoint = lastPoint.Value;
-                    if (PrefixSave == "" && File.Exists(ExtensionValue.BaseDirectory + @"\Setting.lps"))
-                    {//对于主设置的备份
-                        if (new FileInfo(ExtensionValue.BaseDirectory + @"\Setting.lps").Length < 10)
-                        {//文件大小小于10字节,可能是损坏的文件
-                            File.Delete(ExtensionValue.BaseDirectory + @"\Setting.lps");
-                        }
-                        else
+                        var steamsave = SteamRemoteStorage.Files
+                            .Where(x => x.StartsWith(cloudPrefix, StringComparison.OrdinalIgnoreCase) && x.EndsWith(".lps", StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                        if (steamsave.Count > backupMax)
                         {
-                            if (File.Exists(ExtensionValue.BaseDirectory + @"\Setting.bkp"))
-                                File.Delete(ExtensionValue.BaseDirectory + @"\Setting.bkp");
-                            File.Move(ExtensionValue.BaseDirectory + @"\Setting.lps", ExtensionValue.BaseDirectory + @"\Setting.bkp");
-                        }
-
-                    }
-                    File.WriteAllText(ExtensionValue.BaseDirectory + @$"\Setting{PrefixSave}.lps", Set.ToString());
-
-                    if (!Directory.Exists(ExtensionValue.BaseDirectory + @"\Saves"))
-                        Directory.CreateDirectory(ExtensionValue.BaseDirectory + @"\Saves");
-                    if (!Directory.Exists(ExtensionValue.BaseDirectory + @"\Saves_BKP"))//备份功能
-                        Directory.CreateDirectory(ExtensionValue.BaseDirectory + @"\Saves_BKP");
-
-                    if (Core != null && Core.Save != null)
-                    {
-                        var ds = new List<string>(Directory.GetFiles(ExtensionValue.BaseDirectory + @"\Saves", $"Save{PrefixSave}_*.lps")).OrderBy(x =>
-                        {
-                            if (int.TryParse(x.Split('_').Last().Split('.')[0], out int i))
-                                return i;
-                            return 0;
-                        }).ToList();
-                        while (ds.Count > Set.BackupSaveMaxNum)
-                        {
-                            File.Delete(ds[0]);
-                            ds.RemoveAt(0);
-                        }
-
-                        if (File.Exists(ExtensionValue.BaseDirectory + $"\\Saves\\Save{PrefixSave}_{st}.lps"))
-                            File.Delete(ExtensionValue.BaseDirectory + $"\\Saves\\Save{PrefixSave}_{st}.lps");
-
-                        var saveslps = GameSavesData.ToLPS();
-                        var savesdata = saveslps.ToString();
-                        if (savesdata == null)
-                            throw new Exception("Save data is null");
-
-
-                        int hash = Math.Abs(saveslps.GetHashCode() % 255);
-                        if (File.Exists(ExtensionValue.BaseDirectory + $"\\Saves_BKP\\Save{PrefixSave}_{hash:X}.lps"))
-                            File.Delete(ExtensionValue.BaseDirectory + $"\\Saves_BKP\\Save{PrefixSave}_{hash:X}.lps");
-
-                        //存档
-                        File.WriteAllText(ExtensionValue.BaseDirectory + $"\\Saves\\Save{PrefixSave}_{st}.lps", savesdata);
-                        //备份
-                        File.WriteAllText(ExtensionValue.BaseDirectory + $"\\Saves_BKP\\Save{PrefixSave}_{hash:X}.lps", savesdata);
-
-                        //Steam云存档
-                        if (IsSteamUser)
-                        {
-                            try
+                            steamsave = steamsave.OrderBy(ParseSteamSaveTime).ToList();
+                            while (steamsave.Count > backupMax)
                             {
-                                var steamsave = SteamRemoteStorage.Files.Where(x => x.StartsWith($"VPetCloud/Save{PrefixSave}_")).ToList();
-                                if (steamsave.Count > Set.BackupSaveMaxNum)
-                                {
-                                    steamsave = steamsave.OrderBy(ParseSteamSaveTime).ToList();
-                                    while (steamsave.Count > Set.BackupSaveMaxNum)
-                                    {
-                                        SteamRemoteStorage.FileDelete(steamsave[0]);
-                                        steamsave.RemoveAt(0);
-                                    }
-                                }
-                                SteamRemoteStorage.FileWrite($"VPetCloud/Save{PrefixSave}_{(DateTime.Now.Ticks / 60000):X}.lps", Encoding.UTF8.GetBytes(savesdata));
+                                SteamRemoteStorage.FileDelete(steamsave[0]);
+                                steamsave.RemoveAt(0);
                             }
-                            catch (Exception e) { Console.WriteLine(e); }
                         }
                     }
                 }
+                catch (Exception e) { Console.WriteLine(e); }
             }
         }
         /// <summary>
@@ -1174,11 +1220,18 @@ namespace VPet_Simulator.Windows
             Items.Clear();
             foreach (var line in GameSavesData.Data.Assemblage.Where(x => x.Key.StartsWith("item")))
             {
-                var itm = Item.CreateItem(this, line.Value);
-                if (itm != null && !string.IsNullOrEmpty(itm.Name))
+                try
                 {
-                    Dispatcher.Invoke(() => itm.LoadSource(this));
-                    ItemsAdd(itm);
+                    var itm = Item.CreateItem(this, line.Value);
+                    if (itm != null && !string.IsNullOrEmpty(itm.Name))
+                    {
+                        Dispatcher.Invoke(() => itm.LoadSource(this));
+                        ItemsAdd(itm);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(e);
                 }
             }
             //临时修复下生日更新
@@ -1799,7 +1852,17 @@ namespace VPet_Simulator.Windows
             }
 
 
-            Task.Run(() => GameLoad(Path));
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await GameLoad(Path);
+                }
+                catch (Exception e)
+                {
+                    HandleStartupException(e);
+                }
+            });
         }
         /// <summary>
         /// MOD地址
@@ -1917,7 +1980,6 @@ namespace VPet_Simulator.Windows
 
             // 读取存档需要动画中的工作配置与 WorkTimer，但此时还不启动游戏时钟。
             await Dispatcher.InvokeAsync(() => LoadingText.Content = "尝试加载动画和生成缓存\n该步骤可能会耗时比较长\n请耐心等待".Translate());
-            Core.Save = GameSavesData.GameSave;
             Core.Graph = petloader.Graph(Set.Resolution, Dispatcher);
             if (!Core.Graph.GraphsName.ContainsKey(GraphType.Default) && Set["gameconfig"].Remove("petgraph"))
                 File.WriteAllText(ExtensionValue.BaseDirectory + @$"\Setting{PrefixSave}.lps", Set.ToString());
@@ -2061,6 +2123,8 @@ namespace VPet_Simulator.Windows
 
             await Dispatcher.InvokeAsync(() => LoadingText.Content = "尝试启动桌宠".Translate());
             Main.NoFunctionMOD = Set.CalFunState;
+            if (!Set.EnableFunction && Core.Save != null)
+                Core.Save.Mode = Set.CalFunState;
             Main.Load_3_BindingTimer();
             Main.Load_4_Start();
             await Dispatcher.InvokeAsync(() =>

@@ -69,7 +69,7 @@ namespace VPet_Simulator.Windows.Interface
             {
                 public DebuffConverter() { }
                 public override string Convert(dynamic value) => value.ToString();
-                public override dynamic ConvertBack(string info) => bool.Parse(info);
+                public override dynamic ConvertBack(string info) => bool.TryParse(info, out bool result) ? result : null!;
             }
             /// <summary>
             /// 限定条件/范围
