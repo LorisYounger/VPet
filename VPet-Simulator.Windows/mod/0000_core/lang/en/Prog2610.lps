@@ -162,3 +162,5 @@ Steam云存档文件不存在,请刷新后重试#Steam Cloud save file does not 
 以下快捷键已被其他程序占用，暂时无法生效#The following hotkeys are already in use by another program and are temporarily disabled:|
 当前快捷键与其他程序冲突，已自动停用#This hotkey conflicts with another program and has been automatically disabled:|
 快捷键冲突#Hotkey Conflict:|
+一次直接使用的数量#Quantity to use immediately at once:|
+一次购买入库的数量#Quantity to buy and add to inventory at once:|

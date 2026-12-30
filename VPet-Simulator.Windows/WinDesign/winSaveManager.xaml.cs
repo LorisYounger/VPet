@@ -8,9 +8,10 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using VPet_Simulator.Core;
 using VPet_Simulator.Windows.Interface;
@@ -24,6 +25,7 @@ namespace VPet_Simulator.Windows
     {
         private readonly MainWindow mw;
         private List<SaveEntry> allEntries = new List<SaveEntry>();
+        private CancellationTokenSource? loadCts;
 
         public winSaveManager(MainWindow mw)
         {
@@ -32,8 +34,12 @@ namespace VPet_Simulator.Windows
             Owner = mw;
             Title = "存档管理器".Translate() + ' ' + mw.PrefixSave;
             DPStart.SelectedDateTime = DateTime.Now.AddYears(-1);
-            RefreshSaveList();
-
+            Loaded += (_, _) => RefreshSaveListAsync();
+            Closed += (_, _) =>
+            {
+                loadCts?.Cancel();
+                loadCts = null;
+            };
         }
 
         private sealed class SaveEntry
@@ -59,10 +65,9 @@ namespace VPet_Simulator.Windows
                 SourceType.Steam => "Steam云备份存档, 跟随Steam账号保存".Translate(),
                 _ => string.Empty
             };
-            public string SaveId { get; init; } = string.Empty;
             public string PetName { get; init; } = string.Empty;
             public DateTime SaveTime { get; init; } = DateTime.MinValue;
-            public string SaveTimeText { get; init; } = string.Empty;
+            public string SaveTimeText => SaveTime == DateTime.MinValue ? "-" : SaveTime.ToString("yyyy-MM-dd HH:mm:ss");
             public string LevelText { get; init; } = string.Empty;
             public string MoneyText { get; init; } = string.Empty;
             public string FullPath { get; init; } = string.Empty;
@@ -71,31 +76,52 @@ namespace VPet_Simulator.Windows
             public string HashCheckText => HashCheck ? "Pass" : "Fail";
         }
 
-        private void RefreshSaveList()
+        private async void RefreshSaveListAsync()
         {
-            var list = new List<SaveEntry>();
-            foreach (var item in GetLocalSaveEntries())
-            {
-                list.Add(item);
-            }
+            loadCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            loadCts = cts;
+            var token = cts.Token;
+            Cursor = Cursors.Wait;
 
-            foreach (var item in GetSteamSaveEntries())
+            try
             {
-                list.Add(item);
-            }
+                var list = await Task.Run(() =>
+                {
+                    var entries = new List<SaveEntry>();
+                    AddLocalSaveEntries(entries, token);
+                    AddSteamSaveEntries(entries, token);
+                    entries.Sort((a, b) => b.SaveTime.CompareTo(a.SaveTime));
+                    return entries;
+                }, token);
 
-            allEntries = list.OrderByDescending(x => x.SaveTime).ToList();
-            ApplyFilters();
+                if (token.IsCancellationRequested || loadCts != cts)
+                    return;
+
+                allEntries = list;
+                ApplyFilters();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                if (loadCts == cts)
+                {
+                    loadCts = null;
+                    Cursor = null;
+                }
+                cts.Dispose();
+            }
         }
 
         private void ApplyFilters()
-        {            
+        {
             IEnumerable<SaveEntry> filtered = allEntries;
 
             if (CBTypeFilter.SelectedItem is ComboBoxItem cbi)
             {
-                var tag = cbi.Tag?.ToString();
-                switch (tag)
+                switch (cbi.Tag?.ToString())
                 {
                     case "local":
                         filtered = filtered.Where(x => x.Source == SaveEntry.SourceType.Local);
@@ -121,16 +147,7 @@ namespace VPet_Simulator.Windows
                 filtered = filtered.Where(x => x.SaveTime < endExclusive);
             }
 
-            var result = filtered.OrderByDescending(x => x.SaveTime).ToList();
-            DataGridSaves.ItemsSource = result;
-
-            var view = CollectionViewSource.GetDefaultView(DataGridSaves.ItemsSource);
-            if (view != null)
-            {
-                view.SortDescriptions.Clear();
-                view.SortDescriptions.Add(new SortDescription(nameof(SaveEntry.SaveTime), ListSortDirection.Descending));
-                view.Refresh();
-            }
+            DataGridSaves.ItemsSource = filtered.ToList();
 
             foreach (var c in DataGridSaves.Columns)
                 c.SortDirection = null;
@@ -142,94 +159,80 @@ namespace VPet_Simulator.Windows
                 DataGridSaves.SelectedIndex = 0;
         }
 
-        private IEnumerable<SaveEntry> GetLocalSaveEntries()
+        private void AddLocalSaveEntries(List<SaveEntry> entries, CancellationToken ct)
         {
-            var entries = new List<SaveEntry>();
-            var saves = new List<(FileInfo File, SaveEntry.SourceType Source)>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var pattern = $"Save{mw.PrefixSave}_*.lps";
 
-            void AddFromDir(string dir, SaveEntry.SourceType source)
+            void ScanDir(string dir, SaveEntry.SourceType source)
             {
                 if (!Directory.Exists(dir))
                     return;
-                foreach (var fi in new DirectoryInfo(dir).GetFiles(pattern))
+                foreach (var file in new DirectoryInfo(dir).GetFiles(pattern))
                 {
-                    if (seen.Add(fi.FullName))
-                        saves.Add((fi, source));
-                }
-            }
-
-            AddFromDir(mw.SaveDirectory, SaveEntry.SourceType.Local);
-            AddFromDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves"), SaveEntry.SourceType.Local);
-            AddFromDir(mw.BackupDirectory, SaveEntry.SourceType.Backup);
-            AddFromDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP"), SaveEntry.SourceType.Backup);
-
-            foreach (var (file, source) in saves.OrderByDescending(x => x.File.LastWriteTime))
-            {
-                try
-                {
-                    var lpsText = File.ReadAllText(file.FullName);
-                    var gs = new GameSave_v2(new LPS(lpsText));
-                    entries.Add(new SaveEntry()
+                    ct.ThrowIfCancellationRequested();
+                    if (!seen.Add(file.FullName))
+                        continue;
+                    try
                     {
-                        Source = source,
-                        SaveId = Path.GetFileNameWithoutExtension(file.Name),
-                        PetName = gs.GameSave.Name,
-                        SaveTime = file.LastWriteTime,
-                        SaveTimeText = file.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss"),
-                        LevelText = $"{gs.GameSave.Level} (x{gs.GameSave.LevelMax})",
-                        MoneyText = gs.GameSave.Money.ToString("f2"),
-                        FullPath = file.FullName,
-                        HashCheck = gs.HashCheck,
-                    });
-                }
-                catch
-                {
+                        var gs = new GameSave_v2(new LPS(File.ReadAllText(file.FullName)));
+                        entries.Add(new SaveEntry()
+                        {
+                            Source = source,
+                            PetName = gs.GameSave.Name,
+                            SaveTime = file.LastWriteTime,
+                            LevelText = $"{gs.GameSave.Level} (x{gs.GameSave.LevelMax})",
+                            MoneyText = gs.GameSave.Money.ToString("f2"),
+                            FullPath = file.FullName,
+                            HashCheck = gs.HashCheck,
+                        });
+                    }
+                    catch
+                    {
+                    }
                 }
             }
-            return entries;
+
+            ScanDir(mw.SaveDirectory, SaveEntry.SourceType.Local);
+            ScanDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves"), SaveEntry.SourceType.Local);
+            ScanDir(mw.BackupDirectory, SaveEntry.SourceType.Backup);
+            ScanDir(Path.Combine(ExtensionValue.BaseDirectory, "Saves_BKP"), SaveEntry.SourceType.Backup);
         }
 
-        private IEnumerable<SaveEntry> GetSteamSaveEntries()
+        private void AddSteamSaveEntries(List<SaveEntry> entries, CancellationToken ct)
         {
-            var entries = new List<SaveEntry>();
             if (!mw.IsSteamUser)
-                return entries;
+                return;
 
             var cloudPrefix = $"VPetCloud/Save{mw.PrefixSave}_";
-            var steamFiles = SteamRemoteStorage.Files
-                .Where(x =>
-                    x.StartsWith(cloudPrefix, StringComparison.OrdinalIgnoreCase)
-                    && x.EndsWith(".lps", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            List<string> steamFiles;
+            try
+            {
+                steamFiles = SteamRemoteStorage.Files
+                    .Where(x =>
+                        x.StartsWith(cloudPrefix, StringComparison.OrdinalIgnoreCase)
+                        && x.EndsWith(".lps", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            catch
+            {
+                return;
+            }
 
             foreach (var file in steamFiles)
             {
-                string lpsText;
+                ct.ThrowIfCancellationRequested();
                 try
                 {
                     var data = SteamRemoteStorage.FileRead(file);
                     if (data == null || data.Length == 0)
                         continue;
-                    lpsText = Encoding.UTF8.GetString(data);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                try
-                {
-                    var gs = new GameSave_v2(new LPS(lpsText));
-                    var saveTime = MainWindow.ParseSteamSaveTime(file);
+                    var gs = new GameSave_v2(new LPS(Encoding.UTF8.GetString(data)));
                     entries.Add(new SaveEntry()
                     {
                         Source = SaveEntry.SourceType.Steam,
-                        SaveId = Path.GetFileNameWithoutExtension(file),
                         PetName = gs.GameSave.Name,
-                        SaveTime = saveTime,
-                        SaveTimeText = saveTime == DateTime.MinValue ? "-" : saveTime.ToString("yyyy-MM-dd HH:mm:ss"),
+                        SaveTime = MainWindow.ParseSteamSaveTime(file),
                         LevelText = $"{gs.GameSave.Level} (x{gs.GameSave.LevelMax})",
                         MoneyText = gs.GameSave.Money.ToString("f2"),
                         SteamPath = file,
@@ -240,10 +243,14 @@ namespace VPet_Simulator.Windows
                 {
                 }
             }
-            return entries;
         }
 
-        private void LoadSelectedSave()
+        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
+        {
+            RefreshSaveListAsync();
+        }
+
+        private void BtnLoad_Click(object sender, RoutedEventArgs e)
         {
             if (DataGridSaves.SelectedItem is not SaveEntry selected)
                 return;
@@ -296,16 +303,6 @@ namespace VPet_Simulator.Windows
             {
                 MessageBoxX.Show("存档损毁,无法加载该存档\n可能是数据溢出/超模导致的".Translate() + '\n' + ex.Message, "存档损毁".Translate());
             }
-        }
-
-        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
-        {
-            RefreshSaveList();
-        }
-
-        private void BtnLoad_Click(object sender, RoutedEventArgs e)
-        {
-            LoadSelectedSave();
         }
 
         private void Filter_Changed(object sender, Panuon.WPF.SelectedValueChangedRoutedEventArgs<DateTime?> e)
