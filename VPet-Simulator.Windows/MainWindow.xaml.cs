@@ -650,8 +650,8 @@ namespace VPet_Simulator.Windows
                     winMutiPlayer.Close();
                 }
                 UnregisterHotKeys();
+                _autoHitThroughTimer?.Stop();
                 App.MainWindows.Remove(this);
-                SyncAutoHitThroughTimer();
                 if (notifyIcon != null)
                 {
                     notifyIcon.Visible = false;
@@ -1049,7 +1049,7 @@ namespace VPet_Simulator.Windows
         }
         private readonly bool _dwmEnabled;
         private readonly IntPtr _hwnd;
-        private static DispatcherTimer? _autoHitThroughTimer;
+        private DispatcherTimer? _autoHitThroughTimer;
         private System.Drawing.Point _lastAutoHitCursor;
         private bool _exTransparent;
         private bool _layeredAlphaInitialized;
@@ -1069,43 +1069,24 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void ApplyAutoHitThroughSetting()
         {
-            SyncAutoHitThroughTimer();
-            if (!_dwmEnabled || AllowsTransparency || HitThrough)
+            if (!_dwmEnabled)
                 return;
-            if (Set.AutoHitThrough)
-                UpdateAutoHitThrough();
-            else
-                SetWindowTransparentExStyle(false);
-        }
-
-        private static void SyncAutoHitThroughTimer()
-        {
-            bool anyEnabled = false;
-            for (int i = 0; i < App.MainWindows.Count; i++)
+            if (!AllowsTransparency && Set.AutoHitThrough && !HitThrough)
             {
-                var mw = App.MainWindows[i];
-                if (mw._dwmEnabled && !mw.AllowsTransparency && mw.Set.AutoHitThrough)
+                if (_autoHitThroughTimer == null)
                 {
-                    anyEnabled = true;
-                    break;
+                    _autoHitThroughTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+                    _autoHitThroughTimer.Tick += (_, _) => UpdateAutoHitThrough();
                 }
+                _autoHitThroughTimer.Start();
+                UpdateAutoHitThrough();
             }
-            if (!anyEnabled)
+            else
             {
                 _autoHitThroughTimer?.Stop();
-                return;
+                if (!HitThrough)
+                    SetWindowTransparentExStyle(false);
             }
-            if (_autoHitThroughTimer == null)
-            {
-                _autoHitThroughTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-                _autoHitThroughTimer.Tick += (_, _) =>
-                {
-                    for (int i = 0; i < App.MainWindows.Count; i++)
-                        App.MainWindows[i].UpdateAutoHitThrough();
-                };
-            }
-            if (!_autoHitThroughTimer.IsEnabled)
-                _autoHitThroughTimer.Start();
         }
 
         private void SetWindowTransparentExStyle(bool enable)
@@ -1113,10 +1094,11 @@ namespace VPet_Simulator.Windows
             if (_exTransparent == enable)
                 return;
             _exTransparent = enable;
-            long ex = (long)Win32.User32.GetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE);
+            long ex = (long)Win32.User32.GetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE)
+                | (long)Win32.ExtendedWindowStyles.WS_EX_LAYERED;
             long next = enable
-                ? (ex | (long)Win32.ExtendedWindowStyles.WS_EX_LAYERED | (long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT)
-                : ((ex | (long)Win32.ExtendedWindowStyles.WS_EX_LAYERED) & ~(long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT);
+                ? (ex | (long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT)
+                : (ex & ~(long)Win32.ExtendedWindowStyles.WS_EX_TRANSPARENT);
             Win32.User32.SetWindowLongPtr(_hwnd, Win32.GetWindowLongFields.GWL_EXSTYLE, (IntPtr)(int)next);
             if (!_layeredAlphaInitialized)
             {
@@ -1147,7 +1129,7 @@ namespace VPet_Simulator.Windows
             if (pt.X < rc.Left || pt.X >= rc.Right || pt.Y < rc.Top || pt.Y >= rc.Bottom)
             {
                 _lastAutoHitCursor = pt;
-                SetWindowTransparentExStyle(true);
+                SetWindowTransparentExStyle(false);
                 return;
             }
 
@@ -1197,30 +1179,20 @@ namespace VPet_Simulator.Windows
             if (iw <= 0 || ih <= 0 || bw <= 0 || bh <= 0)
                 return false;
 
-            double rx = ptImg.X, ry = ptImg.Y, rw = iw, rh = ih;
-            if (img.Stretch == Stretch.Uniform)
+            double rw = iw, rh = ih;
+            if (img.Stretch == Stretch.Uniform || img.Stretch == Stretch.UniformToFill)
             {
-                double scale = Math.Min(iw / bw, ih / bh);
+                double scale = img.Stretch == Stretch.Uniform ? Math.Min(iw / bw, ih / bh) : Math.Max(iw / bw, ih / bh);
                 rw = bw * scale;
                 rh = bh * scale;
-                rx -= (iw - rw) * 0.5;
-                ry -= (ih - rh) * 0.5;
-            }
-            else if (img.Stretch == Stretch.UniformToFill)
-            {
-                double scale = Math.Max(iw / bw, ih / bh);
-                rw = bw * scale;
-                rh = bh * scale;
-                rx -= (iw - rw) * 0.5;
-                ry -= (ih - rh) * 0.5;
             }
             else if (img.Stretch == Stretch.None)
             {
                 rw = bmp.Width;
                 rh = bmp.Height;
-                rx -= (iw - rw) * 0.5;
-                ry -= (ih - rh) * 0.5;
             }
+            double rx = ptImg.X - (iw - rw) * 0.5;
+            double ry = ptImg.Y - (ih - rh) * 0.5;
 
             if (rx < 0 || ry < 0 || rx >= rw || ry >= rh)
                 return false;
@@ -1251,6 +1223,7 @@ namespace VPet_Simulator.Windows
                 (notifyIcon.ContextMenuStrip!.Items.Find("NotifyIcon_HitThrough", false)!.First() as System.Windows.Forms.ToolStripMenuItem)!.Checked = HitThrough;
                 if (HitThrough)
                 {
+                    _autoHitThroughTimer?.Stop();
                     SetWindowTransparentExStyle(true);
                     petHelper?.SetOpacity(false);
                     if (Set.OpacityHitThrough)
@@ -1260,10 +1233,7 @@ namespace VPet_Simulator.Windows
                 {
                     petHelper?.SetOpacity(true);
                     Opacity = Set.OpacityMain ? Set.Opacity : 1;
-                    if (Set.AutoHitThrough)
-                        UpdateAutoHitThrough();
-                    else
-                        SetWindowTransparentExStyle(false);
+                    ApplyAutoHitThroughSetting();
                 }
             }
         }

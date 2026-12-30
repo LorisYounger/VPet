@@ -825,8 +825,7 @@ namespace VPet_Simulator.Windows
             Left = maxLeft >= minLeft ? Math.Clamp(targetLeft, minLeft, maxLeft) : targetLeft;
             Top = maxTop >= minTop ? Math.Clamp(targetTop, minTop, maxTop) : targetTop;
 
-            if (Set.AutoHitThrough && !HitThrough)
-                UpdateAutoHitThrough();
+            UpdateAutoHitThrough();
 
             Activate();
             if (input != null)
