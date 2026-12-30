@@ -3018,14 +3018,23 @@ namespace VPet_Simulator.Windows
                           ActivityLogs.Add(new ActivityLog("petsay", await sayinfo.GetSayText()));
                       });
                   });
-                  //if (DateTime.Now.DayOfYear == 1)
-                  //{
-                  //    Task.Run(() =>
-                  //    {
-                  //        Thread.Sleep(5000);
-                  //        Main.SayRnd("25年都跨过去了, 还有什么是跨不过的呢? {0}这一年辛苦了! 新年请多多指教!".Translate(GameSavesData.GameSave.HostName));
-                  //    });
-                  //}
+                  void SayNewYear()
+                  {
+                      if (DateTime.Now.DayOfYear == 1 || (DateTime.Now.DayOfYear <= 7 && Set["v"][(gint)"newyearsay"] != DateTime.Now.Year))
+                      {
+                          Set["v"][(gint)"newyearsay"] = DateTime.Now.Year;
+                          Main.SayRnd("哇哦，又活一年，这一年咱也很努力了！多亏了有{0}陪咱！2027快乐！今年也要陪咱一起过哟！".Translate(GameSavesData.GameSave.HostName));
+                      }
+                  }
+                  Event_NewDay += SayNewYear;
+                  if (DateTime.Now.DayOfYear == 1 || (DateTime.Now.DayOfYear <= 7 && Set["v"][(gint)"newyearsay"] != DateTime.Now.Year))
+                  {
+                      Task.Run(() =>
+                      {
+                          Thread.Sleep(5000);
+                          SayNewYear();
+                      });
+                  }
                   //修复因为26年元旦bug导致HashCheck失效的问题
                   //简单来讲就是给所有有 2026跨年 这个照片的用户恢复一次HashCheck, 就当福利了(, 因为有这个照片的基本上都在bug周期里
                   //请看到这个代码的人不要外传, 避免滥用
