@@ -252,7 +252,9 @@
                                  <Run x:Name="r_r_petname_4" Text="萝莉斯" /><Run Text="{ll:Str 对你的好感度是}" /><LineBreak /> <Run
                                             x:Name="r_r_likecount" Text="&#xEE0E;&#xEE0E;&#xEE0E;&#xEE0F;"
                                             Style="{StaticResource SummaryValueRunStyle}"
-                                            FontFamily="/VPet-Simulator.Windows;component/Res/#remixicon" /><LineBreak /><LineBreak />
+                                            FontFamily="/VPet-Simulator.Windows;component/Res/#remixicon" /><Run
+                                            x:Name="r_r_likecount_text"
+                                            Style="{StaticResource SummaryValueRunStyle}" /><LineBreak /><LineBreak />
                                  <Run Text="{ll:Str 超过了全球}" /> <Run x:Name="r_r_likecountrank" Text="XX"
                                             Style="{StaticResource SummaryValueRunStyle}" /> <Run
                                             Text="{ll:Str 'r的主人'}" /><LineBreak />
