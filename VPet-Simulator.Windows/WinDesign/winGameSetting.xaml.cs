@@ -177,8 +177,21 @@ namespace VPet_Simulator.Windows
             VoiceCatchSilder.Value = mw.Set.MusicCatch;
             VoiceMaxSilder.Value = mw.Set.MusicMax;
 
-            foreach (Sub sub in mw.Set["diy"])
-                StackDIY.Children.Add(new DIYViewer(sub));
+            builtInHotKeys =
+            [
+                HotKeyReset, HotKeyTopMost, HotKeyHitThrough, HotKeyHide, HotKeyMove,
+                HotKeyWork, HotKeyMute, HotKeyTalk, HotKeyFeed, HotKeyInventory
+            ];
+            var hkLine = mw.Set.FindLine("hotkey");
+            foreach (var box in builtInHotKeys)
+            {
+                box.Text = hkLine?.GetString((string)box.Tag) ?? "";
+                box.RecordingStarted = mw.UnregisterHotKeys;
+                box.HotKeyCommitted += BuiltInHotKey_Committed;
+            }
+            var diyHotKeys = mw.Set.FindLine("diy_hotkey");
+            foreach (ISub diy in mw.Set["diy"])
+                StackDIY.Children.Add(new DIYViewer(diy, diyHotKeys?.GetString(diy.Name) ?? "", mw.UnregisterHotKeys, DIYHotKey_Committed));
 
             SliderResolution.Maximum = Math.Min(System.Windows.Forms.Screen.PrimaryScreen!.Bounds.Width,
                 System.Windows.Forms.Screen.PrimaryScreen.Bounds.Height);
@@ -276,6 +289,7 @@ namespace VPet_Simulator.Windows
             ListMenuItems.Add(listmenuswith("桌宠名字", 2, TextBoxPetName));
             ListMenuItems.Add(listmenuswith("音乐识别设置", 2, VoiceMaxSilder));
 
+            ListMenuItems.Add(listmenuswith("全局快捷键", 3, HotKeyReset));
             ListMenuItems.Add(listmenuswith("自定义链接", 3, btn_DIY));
 
             ListMenuItems.Add(listmenuswith("自动超模MOD优化", 4, swAutoCal));
@@ -1327,8 +1341,16 @@ namespace VPet_Simulator.Windows
             ExtensionFunction.StartURL("https://www.exlb.net/Diagnosis");
         }
 
+        private readonly HotKeyTextBox[] builtInHotKeys;
+
         public new void Show()
         {
+            AllowChange = false;
+            TopMostBox.IsChecked = mw.Topmost;
+            HitThroughBox.IsChecked = mw.HitThrough;
+            MoveEventBox.IsChecked = mw.Main.MoveTimerSmartMove;
+            RefreshHotKeyConflictUI();
+            AllowChange = true;
             if (MainTab.SelectedIndex == 2)
             {
                 voicetimer.Start();
@@ -1338,7 +1360,7 @@ namespace VPet_Simulator.Windows
 
         private void WindowX_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            mw.Topmost = mw.Set.TopMost;
+            Keyboard.ClearFocus();
             e.Cancel = mw.CloseConfirm;
             pluginCheck?.Cancel();
             voicetimer.Stop();
@@ -1349,7 +1371,7 @@ namespace VPet_Simulator.Windows
         {
             if (!AllowChange)
                 return;
-            mw.Set.TopMost = true;
+            mw.Set.SetTopMost(true);
             (mw.notifyIcon.ContextMenuStrip!.Items.Find("NotifyIcon_TopMost", false).First() as System.Windows.Forms.ToolStripMenuItem)!.Checked = true;
         }
 
@@ -1357,7 +1379,7 @@ namespace VPet_Simulator.Windows
         {
             if (!AllowChange)
                 return;
-            mw.Set.TopMost = false;
+            mw.Set.SetTopMost(false);
             (mw.notifyIcon.ContextMenuStrip!.Items.Find("NotifyIcon_TopMost", false).First() as System.Windows.Forms.ToolStripMenuItem)!.Checked = false;
         }
 
@@ -1424,15 +1446,6 @@ namespace VPet_Simulator.Windows
                 ExtensionFunction.StartURL("https://space.bilibili.com/690425399");
             else
                 ExtensionFunction.StartURL("https://github.com/LorisYounger/VPet");
-        }
-        private void sendkey_click(object sender, RoutedEventArgs e)
-        {
-            if (LocalizeCore.CurrentCulture.StartsWith("zh"))
-                ExtensionFunction.StartURL("https://www.exlb.net/SendKeys");
-            else if (LocalizeCore.CurrentCulture == "null")
-                ExtensionFunction.StartURL("https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.sendkeys?view=windowsdesktop-7.0#remarks");
-            else
-                ExtensionFunction.StartURL($"https://learn.microsoft.com/{LocalizeCore.CurrentCulture}/dotnet/api/system.windows.forms.sendkeys?view=windowsdesktop-7.0#remarks");
         }
         #endregion        
 
@@ -1624,19 +1637,82 @@ namespace VPet_Simulator.Windows
                 SteamFriends.SetRichPresence("username", mw.Core.Save!.Name);
         }
 
+        private void RefreshHotKeyConflictUI()
+        {
+            void Update(HotKeyTextBox box)
+            {
+                if (mw.IsHotKeyConflicted(box.Text))
+                {
+                    box.Foreground = Brushes.IndianRed;
+                    box.ToolTip = "当前快捷键与其他程序冲突，已自动停用".Translate();
+                }
+                else
+                {
+                    box.ClearValue(ForegroundProperty);
+                    box.ToolTip = null;
+                }
+            }
+
+            foreach (var box in builtInHotKeys)
+                Update(box);
+            foreach (DIYViewer dv in StackDIY.Children)
+                Update(dv.TextHotKey);
+        }
+
+        private void BuiltInHotKey_Committed(HotKeyTextBox box, bool changed)
+        {
+            if (changed)
+            {
+                string key = (string)box.Tag;
+                var hk = mw.Set["hotkey"];
+                if (string.IsNullOrWhiteSpace(box.Text))
+                    hk.Remove(key);
+                else
+                    hk.SetString(key, box.Text);
+            }
+            var failed = mw.ReloadHotKeys();
+            RefreshHotKeyConflictUI();
+            if (changed && !string.IsNullOrWhiteSpace(box.Text) && failed.Count > 0)
+                MessageBoxX.Show("以下快捷键已被其他程序占用，暂时无法生效".Translate() + ":\n" + string.Join("\n", failed), "快捷键冲突".Translate());
+        }
+
+        private void DIYHotKey_Committed(HotKeyTextBox box, bool changed)
+        {
+            if (changed)
+                SaveDIY(showConflict: !string.IsNullOrWhiteSpace(box.Text));
+            else
+            {
+                mw.ReloadHotKeys();
+                RefreshHotKeyConflictUI();
+            }
+        }
+
+        private void SaveDIY(bool showConflict = true)
+        {
+            mw.Set["diy"].Clear();
+            mw.Set["diy_hotkey"].Clear();
+            foreach (DIYViewer dv in StackDIY.Children)
+            {
+                var sub = dv.ToSub();
+                mw.Set["diy"].Add(sub);
+                if (!string.IsNullOrWhiteSpace(dv.HotKey))
+                    mw.Set["diy_hotkey"].SetString(sub.Name, dv.HotKey);
+            }
+            mw.LoadDIY();
+            var failed = mw.ReloadHotKeys();
+            RefreshHotKeyConflictUI();
+            if (showConflict && failed.Count > 0)
+                MessageBoxX.Show("以下快捷键已被其他程序占用，暂时无法生效".Translate() + ":\n" + string.Join("\n", failed), "快捷键冲突".Translate());
+        }
+
         private void DIY_ADD_Click(object sender, RoutedEventArgs e)
         {
-            StackDIY.Children.Add(new DIYViewer());
+            StackDIY.Children.Add(new DIYViewer(mw.UnregisterHotKeys, DIYHotKey_Committed));
         }
 
         private void DIY_Save_Click(object sender, RoutedEventArgs e)
         {
-            mw.Set["diy"].Clear();
-            foreach (DIYViewer dv in StackDIY.Children)
-            {
-                mw.Set["diy"].Add(dv.ToSub());
-            }
-            mw.LoadDIY();
+            SaveDIY();
         }
 
 

@@ -44,7 +44,7 @@ internal sealed partial class UnifiedItemRegistry
         }
         entries.Windows.AddOrUpdate(mw, this);
 
-        // 读档前注册时背包为空。读档后注册时，用新创建器重建背包中同类型的普通 Item。
+        // 读档前注册时仓库为空。读档后注册时，用新创建器重建仓库中同类型的普通 Item。
         for (int i = 0; i < mw.Items.Count; i++)
         {
             var item = mw.Items[i];

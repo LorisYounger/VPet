@@ -676,6 +676,8 @@ namespace VPet_Simulator.Core
             else
             {
                 MoveTimerSmartMove = false;
+                SmartMoveTimer.Enabled = false;
+                SmartMove = false;
             }
         }
         /// <summary>

@@ -185,12 +185,12 @@ namespace VPet_Simulator.Windows.Interface
         bool AutoGift { get; set; }
 
         /// <summary>
-        /// 获取或设置是否允许桌宠自动食用物品栏的食物
+        /// 获取或设置是否允许桌宠自动食用仓库的食物
         /// </summary>
         bool AutoEatInventory { get; set; }
 
         /// <summary>
-        /// 获取或设置是否允许桌宠自动使用物品栏的礼物
+        /// 获取或设置是否允许桌宠自动使用仓库的礼物
         /// </summary>
         bool AutoGiftInventory { get; set; }
 

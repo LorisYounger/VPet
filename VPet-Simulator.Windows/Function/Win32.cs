@@ -327,13 +327,6 @@ namespace VPet_Simulator.Windows
             public static extern IntPtr SetWindowLongPtr_x64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
             [StructLayout(LayoutKind.Sequential)]
-            public struct POINT
-            {
-                public int X;
-                public int Y;
-            }
-
-            [StructLayout(LayoutKind.Sequential)]
             public struct RECT
             {
                 public int Left;
@@ -342,21 +335,12 @@ namespace VPet_Simulator.Windows
                 public int Bottom;
             }
 
-            [StructLayout(LayoutKind.Sequential)]
-            public struct RAWINPUTDEVICE
-            {
-                public ushort usUsagePage;
-                public ushort usUsage;
-                public uint dwFlags;
-                public IntPtr hwndTarget;
-            }
-
-            public const ushort HID_USAGE_PAGE_GENERIC = 0x01;
-            public const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
-            public const uint RIDEV_REMOVE = 0x00000001;
-            public const uint RIDEV_INPUTSINK = 0x00000100;
             public const uint LWA_ALPHA = 0x00000002;
-            public const int VK_LBUTTON = 0x01;
+            public const uint MOD_ALT = 0x0001;
+            public const uint MOD_CONTROL = 0x0002;
+            public const uint MOD_SHIFT = 0x0004;
+            public const uint MOD_WIN = 0x0008;
+            public const uint MOD_NOREPEAT = 0x4000;
 
             [DllImport(LibraryName, SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
@@ -364,18 +348,15 @@ namespace VPet_Simulator.Windows
 
             [DllImport(LibraryName)]
             [return: MarshalAs(UnmanagedType.Bool)]
-            public static extern bool GetCursorPos(out POINT lpPoint);
-
-            [DllImport(LibraryName)]
-            [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-
-            [DllImport(LibraryName)]
-            public static extern short GetAsyncKeyState(int vKey);
 
             [DllImport(LibraryName, SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
-            public static extern bool RegisterRawInputDevices(ref RAWINPUTDEVICE pRawInputDevices, uint uiNumDevices, uint cbSize);
+            public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+            [DllImport(LibraryName, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
             public const string LibraryName = "user32";
         }

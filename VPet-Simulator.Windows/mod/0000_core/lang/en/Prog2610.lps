@@ -85,13 +85,13 @@ MOD 目录不存在，可能已被删除或取消订阅。#MOD directory does no
 饮用#Drink:|
 服用#Take:|
 赠送#Gift:|
-购买物品已放入背包#Purchased item added to backpack:|
-让宠物自己吃物品栏的东西#Let pet eat from inventory:|
-让宠物自己使用物品栏的礼物#Let pet use gifts from inventory:|
-当宠物口渴、饥饿或不开心的时候会自己吃物品栏里的食物#When hungry, thirsty, or unhappy, the pet will eat food from the inventory on its own:|
-当宠物不开心的时候会自己使用物品栏里的礼物#When unhappy, the pet will use gifts from the inventory on its own:|
+购买物品已放入仓库#Purchased item added to inventory:|
+让宠物自己吃仓库的东西#Let pet eat from inventory:|
+让宠物自己使用仓库的礼物#Let pet use gifts from inventory:|
+当宠物口渴、饥饿或不开心的时候会自己吃仓库里的食物#When hungry, thirsty, or unhappy, the pet will eat food from the inventory on its own:|
+当宠物不开心的时候会自己使用仓库里的礼物#When unhappy, the pet will use gifts from the inventory on its own:|
 出售 {0} x{1} 成功，获得 $ {2:f2}#Sold {0} x{1} for $ {2:f2}:|
-al_take_autoitem#{name} used {0} x {1} from backpack:|
+al_take_autoitem#{name} used {0} x {1} from inventory:|
 子分类#Subcategory:|
 Item_Food_Meal#Main Dishes:|
 Item_Food_Snack#Snacks:|
@@ -139,3 +139,26 @@ Steam云存档文件不存在,请刷新后重试#Steam Cloud save file does not 
 插件文件名冲突：{0} 与已加载的 {1} 同名。#Plugin filename conflict: {0} has the same name as already loaded {1}.:|
 {0} 仅支持 Windows 版桌宠。#{0} is only supported on the Windows version of VPet.:|
 {0} 读取失败，已使用默认设置。错误信息： {1}#Failed to load {0}; default settings have been used. Error: {1}:|
+检测到备份存档#Backup Save Detected:|
+未找到可用的本地存档,检测到最新备份存档\n来源:{0}\n存档名称:{1}\n保存时间:{2}\n存档等级:{3}\n存档金钱:{4:f2}\nHashCheck:{5}\n是否恢复该备份存档? 选择否将新建存档#No usable local save was found, but a latest backup save was detected.\nSource: {0}\nSave Name: {1}\nSaved At: {2}\nSave Level: {3}\nSave Money: {4:f2}\nHashCheck: {5}\nRestore this backup save? Selecting No will start a new save.:|
+未设置#Not Set:|
+请按下快捷键...#Press shortcut...:|
+全局快捷键#Global Hotkeys:|
+点击输入框按下组合键即可设置，按 Esc 或退格键清除#Click a box and press a key combination to set; press Esc or Backspace to clear:|
+隐藏/显示桌宠#Hide/Show VPet:|
+开关桌宠移动#Toggle VPet Movement:|
+打开工作面板#Open Work Panel:|
+静音/恢复声音#Mute/Unmute Sound:|
+唤出聊天框#Open Chat Box:|
+将桌宠移到鼠标处并打开聊天框#Move VPet to cursor and open the chat box:|
+打开更好买(收藏)#Open BetterBuy (Favorites):|
+仓库#Inventory:|
+打开仓库#Open Inventory:|
+在自定栏添加常用程序或网页，可绑定快捷键一键打开#Add favorite programs or websites to Custom and bind hotkeys for quick launch:|
+右键可选择文件、排序或删除#Right-click to choose a file, reorder, or delete:|
+文件位置或网站链接#File path or website URL:|
+所有文件#All Files:|
+运行失败:无法运行指定内容#Execution failed: Unable to run the specified target:|
+以下快捷键已被其他程序占用，暂时无法生效#The following hotkeys are already in use by another program and are temporarily disabled:|
+当前快捷键与其他程序冲突，已自动停用#This hotkey conflicts with another program and has been automatically disabled:|
+快捷键冲突#Hotkey Conflict:|

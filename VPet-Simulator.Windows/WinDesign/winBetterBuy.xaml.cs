@@ -224,7 +224,7 @@ namespace VPet_Simulator.Windows
                 return buyTimes;
 
             int bought = 0;
-            //$1000以内且直接使用的食物允许赊账，购买进背包不允许赊账
+            //$1000以内且直接使用的食物允许赊账，购买进仓库不允许赊账
             for (int i = 0; i < buyTimes; i++)
             {
                 if ((!useImmediately || item.Price >= 1000 || item.Exp >= 1000) && item.Price > mw.Core.Save!.Money)
@@ -306,10 +306,10 @@ namespace VPet_Simulator.Windows
 
             FinishPurchase(bought == buyTimes);
             if (IsVisible)
-                Toast(message: "购买物品已放入背包".Translate() + $": {item.TranslateName} x{bought}",
+                Toast(message: "购买物品已放入仓库".Translate() + $": {item.TranslateName} x{bought}",
                     icon: MessageBoxIcon.Success, durationMs: 2500);
             else
-                mw.Main.LabelDisplayShow("购买物品已放入背包".Translate() + $"\n{item.TranslateName} x{bought}", 3000);
+                mw.Main.LabelDisplayShow("购买物品已放入仓库".Translate() + $"\n{item.TranslateName} x{bought}", 3000);
         }
 
         private void BtnSearch_Click(object sender, RoutedEventArgs e)

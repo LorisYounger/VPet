@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:VPet_Simulator.Windows" mc:Ignorable="d"
         xmlns:ll="clr-namespace:LinePutScript.Localization.WPF;assembly=LinePutScript.Localization.WPF"
-        Title="{ll:Str 物品栏}" Icon="/VPet-Simulator.Windows;component/Res/Inventory.png" Height="{ll:Dbe BetterBuyHeight_550, DefValue=550}"
+        Title="{ll:Str 仓库}" Icon="/VPet-Simulator.Windows;component/Res/Inventory.png" Height="{ll:Dbe BetterBuyHeight_550, DefValue=550}"
         Width="{ll:Dbe InventoryWidth_800, DefValue=800}" MinWidth="450" MinHeight="350" FontSize="14" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PrimaryLighter}" pu:WindowXCaption.Height="45" Topmost="True"
         SizeChanged="WindowX_SizeChanged"
@@ -50,23 +50,23 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <pu:Switch Content="{ll:Str 让宠物自己吃物品栏的东西}" FontSize="14" Margin="10,0,5,0"
+                        <pu:Switch Content="{ll:Str 让宠物自己吃仓库的东西}" FontSize="14" Margin="10,0,5,0"
                                 Height="20" VerticalAlignment="Center" HorizontalAlignment="Left" BoxHeight="14"
                                 ToggleSize="10" CheckedBackground="{DynamicResource Primary}"
                                 CheckedBorderBrush="{DynamicResource Primary}" Background="Transparent"
                                 ToggleShadowColor="{x:Null}" CheckedToggleBrush="{DynamicResource DARKPrimaryText}"
                                 ToggleBrush="{DynamicResource DARKPrimaryText}" pu:WindowX.IsDragMoveArea="False"
                                 BoxWidth="24"
-                                ToolTip="{ll:Str 当宠物口渴、饥饿或不开心的时候会自己吃物品栏里的食物}"
+                                ToolTip="{ll:Str 当宠物口渴、饥饿或不开心的时候会自己吃仓库里的食物}"
                                 Loaded="Switch_AutoEatInventory_Loaded" Click="Switch_AutoEatInventory_Click" />
-                        <pu:Switch Content="{ll:Str 让宠物自己使用物品栏的礼物}" Grid.Row="1" FontSize="14" Margin="10,0,5,0"
+                        <pu:Switch Content="{ll:Str 让宠物自己使用仓库的礼物}" Grid.Row="1" FontSize="14" Margin="10,0,5,0"
                                 Height="20" VerticalAlignment="Center" HorizontalAlignment="Left" BoxHeight="14"
                                 ToggleSize="10" CheckedBackground="{DynamicResource Primary}"
                                 CheckedBorderBrush="{DynamicResource Primary}" Background="Transparent"
                                 ToggleShadowColor="{x:Null}" CheckedToggleBrush="{DynamicResource DARKPrimaryText}"
                                 ToggleBrush="{DynamicResource DARKPrimaryText}" pu:WindowX.IsDragMoveArea="False"
                                 BoxWidth="24"
-                                ToolTip="{ll:Str 当宠物不开心的时候会自己使用物品栏里的礼物}"
+                                ToolTip="{ll:Str 当宠物不开心的时候会自己使用仓库里的礼物}"
                                 Loaded="Switch_AutoGiftInventory_Loaded" Click="Switch_AutoGiftInventory_Click" />
                     </Grid>
                 </Viewbox>
@@ -417,7 +417,7 @@
             </Grid>
         </Border>
 
-        <!-- 网格背包 -->
+        <!-- 网格仓库 -->
         <Grid Grid.Row="3">
             <Grid.RowDefinitions>
                 <RowDefinition />

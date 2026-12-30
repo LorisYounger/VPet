@@ -15,7 +15,7 @@ using VPet_Simulator.Core;
 namespace VPet_Simulator.Windows.Interface;
 
 /// <summary>
-/// 物品 (这里的物品指的是能够在背包中查看和使用的物品)
+/// 物品 (这里的物品指的是能够在仓库中查看和使用的物品)
 /// </summary>
 /// 注: 物品的使用方法均需要代码插件手写, 在 imw.TakeItem 中实现
 public class Item : NotifyPropertyChangedBase
@@ -96,7 +96,7 @@ public class Item : NotifyPropertyChangedBase
         MessageBoxX.Show("物品 {0} 使用失败".Translate(TranslateName), "该物品无法使用".Translate());
     }
     /// <summary>
-    /// 消耗该物品, 如果物品数量小于等于0时则销毁物品(从背包中移除) (不会主动调用)
+    /// 消耗该物品, 如果物品数量小于等于0时则销毁物品(从仓库中移除) (不会主动调用)
     /// </summary>
     /// <param name="count">消耗数量</param>
     public virtual void Consume(IMainWindow imw, int count = 1)
@@ -220,7 +220,7 @@ public class Item : NotifyPropertyChangedBase
     public virtual bool IsSingle { get; set; } = false;
 
     /// <summary>
-    /// 能否在背包中显示
+    /// 能否在仓库中显示
     /// </summary>
     [Line(ignoreCase: true)]
     public virtual bool Visibility { get; set; } = true;

@@ -143,7 +143,7 @@ public partial class MainWindow
     public ScheduleTask ScheduleTask { get; set; } = null!;
 
     /// <summary>
-    /// 物品栏 桌宠有的物品
+    /// 仓库 桌宠有的物品
     /// </summary>
     public List<Item> Items { get; set; } = new List<Item>();
 

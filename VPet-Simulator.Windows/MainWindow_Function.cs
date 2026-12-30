@@ -904,7 +904,7 @@ public partial class MainWindow : IMainWindow
             : [];
 
     /// <summary>
-    /// 添加物品到物品栏 (自动合并)
+    /// 添加物品到仓库 (自动合并)
     /// </summary>
     /// <param name="item">物品</param>
     public void ItemsAdd(Item item)

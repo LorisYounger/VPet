@@ -373,7 +373,7 @@ namespace VPet_Simulator.Windows
             {
                 lastPoint = new Point(Left, Top);
                 if (Main != null)
-                    voiceVolume = Main.PlayVoiceVolume;
+                    voiceVolume = _unmutedVolume > 0 && Main.PlayVoiceVolume == 0 ? _unmutedVolume : Main.PlayVoiceVolume;
             }
             else if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
             {
@@ -383,7 +383,7 @@ namespace VPet_Simulator.Windows
                     {
                         lastPoint = new Point(Left, Top);
                         if (Main != null)
-                            voiceVolume = Main.PlayVoiceVolume;
+                            voiceVolume = _unmutedVolume > 0 && Main.PlayVoiceVolume == 0 ? _unmutedVolume : Main.PlayVoiceVolume;
                     });
                 }
                 catch (TaskCanceledException) { }
@@ -414,7 +414,7 @@ namespace VPet_Simulator.Windows
                 ScheduleTask?.Save();
                 //保存Buff
                 Buff?.Save();
-                //保存物品栏
+                //保存仓库
                 foreach (var v in GameSavesData.Data.Assemblage.Keys.Where(x => x.StartsWith("item")).ToArray())
                     GameSavesData.Data.Remove(v);
                 var items = Items.ToArray();
@@ -535,11 +535,15 @@ namespace VPet_Simulator.Windows
             }
 
             foreach (ISub sub in Set["diy"])
+            {
+                if (string.IsNullOrWhiteSpace(sub.Name))
+                    continue;
                 Main.ToolBar.AddMenuButton(ToolBar.MenuType.DIY, sub.Name, () =>
                 {
                     Main.ToolBar.Visibility = Visibility.Collapsed;
                     RunDIY(sub.Info);
                 });
+            }
 
             //加载游戏创意工坊插件
             foreach (MainPlugin mp in Plugins)
@@ -573,46 +577,10 @@ namespace VPet_Simulator.Windows
 
         public void RunDIY(string content)
         {
-            if (content.Contains(@":\"))
-            {
-                try
-                {
-                    if (!Set["v"][(gbol)"rundiy"])
-                    {
-                        MessageBoxX.Show("由于操作系统的设计，通过我们软件启动的程序可能会在任务管理器中归类为我们软件的子进程，这可能导致CPU/内存占用显示较高".Translate(),
-                            "关于CPU/内存占用显示较高的一次性提示".Translate());
-                        Set["v"][(gbol)"rundiy"] = true;
-                    }
-                    ProcessStartInfo startInfo = new ProcessStartInfo();
-                    startInfo.FileName = content;
-                    startInfo.UseShellExecute = false;
-                    Process.Start(startInfo);
-                }
-                catch
-                {
-                    try
-                    {
-                        try
-                        {
-                            Process.Start(content);
-                        }
-                        catch
-                        {
-                            var psi = new ProcessStartInfo
-                            {
-                                FileName = content,
-                                UseShellExecute = true
-                            };
-                            Process.Start(psi);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        MessageBoxX.Show("快捷键运行失败:无法运行指定内容".Translate() + '\n' + e.Message);
-                    }
-                }
-            }
-            else if (content.Contains("://"))
+            if (string.IsNullOrWhiteSpace(content))
+                return;
+
+            if (content.Contains("://"))
             {
                 try
                 {
@@ -620,19 +588,252 @@ namespace VPet_Simulator.Windows
                 }
                 catch (Exception e)
                 {
-                    MessageBoxX.Show("快捷键运行失败:无法运行指定内容".Translate() + '\n' + e.Message);
+                    MessageBoxX.Show("运行失败:无法运行指定内容".Translate() + '\n' + e.Message);
                 }
+                return;
             }
-            else
+
+            try
+            {
+                if (!Set["v"][(gbol)"rundiy"])
+                {
+                    MessageBoxX.Show("由于操作系统的设计，通过我们软件启动的程序可能会在任务管理器中归类为我们软件的子进程，这可能导致CPU/内存占用显示较高".Translate(),
+                        "关于CPU/内存占用显示较高的一次性提示".Translate());
+                    Set["v"][(gbol)"rundiy"] = true;
+                }
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = content,
+                    UseShellExecute = false
+                });
+            }
+            catch
             {
                 try
                 {
-                    SendKeys.SendWait(content);
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = content,
+                        UseShellExecute = true
+                    });
                 }
                 catch (Exception e)
                 {
-                    MessageBoxX.Show("快捷键运行失败:无法运行指定内容".Translate() + '\n' + e.Message);
+                    MessageBoxX.Show("运行失败:无法运行指定内容".Translate() + '\n' + e.Message);
                 }
+            }
+        }
+
+        private readonly Dictionary<int, Action> _hotKeyActions = new();
+        private readonly HashSet<string> _conflictHotKeys = new(StringComparer.OrdinalIgnoreCase);
+        private double _unmutedVolume = -1;
+
+        internal bool IsHotKeyConflicted(string? hotKey) =>
+            !string.IsNullOrWhiteSpace(hotKey) && _conflictHotKeys.Contains(hotKey);
+
+        public void UnregisterHotKeys()
+        {
+            if (_hwnd == IntPtr.Zero || _hotKeyActions.Count == 0)
+                return;
+            foreach (int id in _hotKeyActions.Keys)
+                Win32.User32.UnregisterHotKey(_hwnd, id);
+            _hotKeyActions.Clear();
+        }
+
+        public List<string> ReloadHotKeys()
+        {
+            UnregisterHotKeys();
+            _conflictHotKeys.Clear();
+            var failed = new List<string>();
+            if (_hwnd == IntPtr.Zero || Set == null)
+                return failed;
+
+            int nextId = 0x5000;
+            void Register(string? hotKey, string label, Action action)
+            {
+                if (string.IsNullOrWhiteSpace(hotKey))
+                    return;
+                if (!HotKeyTextBox.TryParse(hotKey, out uint mods, out uint vk)
+                    || !Win32.User32.RegisterHotKey(_hwnd, nextId, mods, vk))
+                {
+                    _conflictHotKeys.Add(hotKey);
+                    failed.Add($"{label} ({hotKey})");
+                    return;
+                }
+                _hotKeyActions[nextId++] = action;
+            }
+
+            var hk = Set.FindLine("hotkey");
+            if (hk != null)
+            {
+                Register(hk.GetString("reset"), "重置位置与状态".Translate(), ResetPositionAndState);
+                Register(hk.GetString("topmost"), "置于顶层".Translate(), () =>
+                {
+                    Topmost = !Topmost;
+                    if (notifyIcon?.ContextMenuStrip?.Items.Find("NotifyIcon_TopMost", false).FirstOrDefault() is MenuItem item)
+                        item.Checked = Topmost;
+                    petHelper?.SetOpacity(Topmost);
+                });
+                Register(hk.GetString("hitthrough"), "鼠标穿透".Translate(), SetTransparentHitThrough);
+                Register(hk.GetString("hide"), "隐藏/显示桌宠".Translate(), () =>
+                {
+                    Visibility next = Visibility == Visibility.Visible ? Visibility.Hidden : Visibility.Visible;
+                    Visibility = next;
+                    if (petHelper != null)
+                        petHelper.Visibility = next;
+                });
+                Register(hk.GetString("move"), "开关桌宠移动".Translate(), () =>
+                {
+                    bool next = !Main.MoveTimerSmartMove;
+                    Main.SetMoveMode(next, next && Set.SmartMove, Set.SmartMoveInterval * 1000);
+                });
+                Register(hk.GetString("work"), "打开工作面板".Translate(), () => ShowWorkMenu(Work.WorkType.Work));
+                Register(hk.GetString("mute"), "静音/恢复声音".Translate(), () =>
+                {
+                    if (Main.PlayVoiceVolume > 0)
+                    {
+                        _unmutedVolume = Main.PlayVoiceVolume;
+                        Main.PlayVoiceVolume = 0;
+                    }
+                    else
+                    {
+                        Main.PlayVoiceVolume = _unmutedVolume > 0 ? _unmutedVolume : (Set.VoiceVolume > 0 ? Set.VoiceVolume : 0.5);
+                        _unmutedVolume = -1;
+                    }
+                });
+                Register(hk.GetString("talk"), "唤出聊天框".Translate(), SummonTalkBox);
+                Register(hk.GetString("feed"), "打开更好买(收藏)".Translate(), () =>
+                {
+                    ShowBetterBuy(Food.FoodType.Star);
+                    winBetterBuy?.Activate();
+                });
+                Register(hk.GetString("inventory"), "打开仓库".Translate(), ShowInventory);
+            }
+
+            var diyHotKeys = Set.FindLine("diy_hotkey");
+            var diyLine = Set.FindLine("diy");
+            if (diyHotKeys != null && diyLine != null)
+            {
+                foreach (ISub diy in diyLine)
+                {
+                    string? keyText = diyHotKeys.GetString(diy.Name);
+                    if (string.IsNullOrWhiteSpace(keyText) || string.IsNullOrWhiteSpace(diy.Info))
+                        continue;
+                    string label = string.IsNullOrWhiteSpace(diy.Name) ? diy.Info : diy.Name;
+                    Register(keyText, label, () => RunDIY(diy.Info));
+                }
+            }
+
+            return failed;
+        }
+
+        public void ResetPositionAndState()
+        {
+            if (Visibility != Visibility.Visible)
+            {
+                Visibility = Visibility.Visible;
+                if (petHelper != null)
+                    petHelper.Visibility = Visibility.Visible;
+            }
+            Main.CleanState();
+            Main.DisplayToNomal();
+            Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
+            Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
+        }
+
+        public void ShowInventory()
+        {
+            if (winInventory != null && !winInventory.IsClosed)
+            {
+                if (winInventory.WindowState == WindowState.Minimized)
+                    winInventory.WindowState = WindowState.Normal;
+                winInventory.Show();
+                winInventory.Activate();
+            }
+            else
+            {
+                winInventory = new winInventory(this);
+                winInventory.Show();
+            }
+        }
+
+        public void SummonTalkBox()
+        {
+            if (Visibility != Visibility.Visible)
+            {
+                Visibility = Visibility.Visible;
+                if (petHelper != null)
+                    petHelper.Visibility = Visibility.Visible;
+            }
+
+            Main.ToolBar!.Show();
+            UpdateLayout();
+
+            static FrameworkElement? FindTalkInput(DependencyObject? root)
+            {
+                if (root == null)
+                    return null;
+                int count = VisualTreeHelper.GetChildrenCount(root);
+                for (int i = 0; i < count; i++)
+                {
+                    var child = VisualTreeHelper.GetChild(root, i);
+                    if (child is FrameworkElement fe && fe.IsVisible
+                        && (fe is System.Windows.Controls.TextBox or System.Windows.Controls.ComboBox))
+                        return fe;
+                    var found = FindTalkInput(child);
+                    if (found != null)
+                        return found;
+                }
+                return null;
+            }
+
+            UIElement? activeDiyTalk = TalkBoxCurr?.This is { } diyTalk && Main.ToolBar.MainGrid.Children.Contains(diyTalk)
+                ? diyTalk
+                : null;
+            FrameworkElement? input = TalkBox is TalkSelect ts
+                ? ts.tbTalk
+                : activeDiyTalk is TalkBox tb
+                    ? tb.tbTalk
+                    : FindTalkInput(activeDiyTalk);
+
+            var cursor = System.Windows.Forms.Cursor.Position;
+            var source = PresentationSource.FromVisual(this);
+            double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+            double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+            Point offset;
+            if (input != null && input.ActualWidth > 0 && input.ActualHeight > 0
+                && PresentationSource.FromVisual(input) != null)
+            {
+                offset = input.TransformToAncestor(this)
+                    .Transform(new Point(input.ActualWidth / 2, input.ActualHeight / 2));
+            }
+            else
+            {
+                offset = new Point(ActualWidth / 2, ActualHeight * 0.12);
+            }
+
+            var workArea = Screen.FromPoint(cursor).WorkingArea;
+            double targetLeft = cursor.X * dpiX - offset.X;
+            double targetTop = cursor.Y * dpiY - offset.Y;
+            double minLeft = workArea.Left * dpiX;
+            double maxLeft = workArea.Right * dpiX - ActualWidth;
+            double minTop = workArea.Top * dpiY;
+            double maxTop = workArea.Bottom * dpiY - ActualHeight;
+
+            Left = maxLeft >= minLeft ? Math.Clamp(targetLeft, minLeft, maxLeft) : targetLeft;
+            Top = maxTop >= minTop ? Math.Clamp(targetTop, minTop, maxTop) : targetTop;
+
+            if (Set.AutoHitThrough && !HitThrough)
+                UpdateAutoHitThrough();
+
+            Activate();
+            if (input != null)
+            {
+                input.Focus();
+                System.Windows.Input.Keyboard.Focus(input);
+                if (input is System.Windows.Controls.TextBox textBox)
+                    textBox.CaretIndex = textBox.Text.Length;
             }
         }
 
@@ -653,7 +854,9 @@ namespace VPet_Simulator.Windows
             else
             {
                 winWorkMenu.LsbCategory.SelectedIndex = (int)type;
-                winWorkMenu.Focus();
+                if (winWorkMenu.WindowState == WindowState.Minimized)
+                    winWorkMenu.WindowState = WindowState.Normal;
+                winWorkMenu.Activate();
                 winWorkMenu.Topmost = true;
             }
         }
@@ -2382,6 +2585,18 @@ namespace VPet_Simulator.Windows
                           break;
                   }
 
+                  //首次初始化默认全局快捷键（冲突时静默失效，不抢占其他软件）
+                  if (!Set["v"][(gbol)"hotkey_init"])
+                  {
+                      var hk = Set["hotkey"];
+                      hk.SetString("reset", "Alt+Win+V");
+                      hk.SetString("topmost", "Alt+Win+A");
+                      hk.SetString("hitthrough", "Alt+Win+X");
+                      hk.SetString("talk", "Alt+Win+C");
+                      hk.SetString("feed", "Alt+Win+B");
+                      Set["v"][(gbol)"hotkey_init"] = true;
+                  }
+
                   //窗口部件
                   winSetting = new winGameSetting(this);
                   winBetterBuy = new winBetterBuy(this);
@@ -2467,16 +2682,7 @@ namespace VPet_Simulator.Windows
                   {
                       winBetterBuy.Show(Food.FoodType.Gift);
                   });
-                  Main.ToolBar.AddMenuButton(ToolBar.MenuType.Feed, "背包".Translate(), () =>
-                  {
-                      if (winInventory != null && !winInventory.IsClosed)
-                          winInventory.Show();
-                      else
-                      {
-                          winInventory = new winInventory(this);
-                          winInventory.Show();
-                      }
-                  });
+                  Main.ToolBar.AddMenuButton(ToolBar.MenuType.Feed, "仓库".Translate(), ShowInventory);
                   Main.SetMoveMode(Set.AllowMove, Set.SmartMove, Set.SmartMoveInterval * 1000);
                   Main.SetLogicInterval((int)(Set.LogicInterval * 1000));
                   if (Set.MessageBarOutside)
@@ -2521,13 +2727,7 @@ namespace VPet_Simulator.Windows
                       else
                           ExtensionFunction.StartURL("https://wiki.exlb.net/en/vpet/tutorial");
                   }));
-                  m_menu.Items.Add(new MenuItem("重置位置与状态".Translate(), null, (x, y) =>
-                  {
-                      Main.CleanState();
-                      Main.DisplayToNomal();
-                      Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-                      Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
-                  }));
+                  m_menu.Items.Add(new MenuItem("重置位置与状态".Translate(), null, (x, y) => ResetPositionAndState()));
                   m_menu.Items.Add(new MenuItem("反馈中心".Translate(), null, (x, y) => { new winReport(this).Show(); }));
                   if (Set.DeBug)
                       m_menu.Items.Add(new MenuItem("开发控制台".Translate(), null, (x, y) => { new winConsole(this).Show(); }));
@@ -2540,6 +2740,7 @@ namespace VPet_Simulator.Windows
                   m_menu.Items.Add(new MenuItem("退出桌宠".Translate(), null, (x, y) => Close()));
 
                   LoadDIY();
+                  ReloadHotKeys();
 
                   notifyIcon.ContextMenuStrip = m_menu;
 

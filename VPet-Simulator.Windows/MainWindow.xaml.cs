@@ -21,6 +21,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using VPet_Simulator.Core;
 using VPet_Simulator.Windows.Interface;
 using static VPet_Simulator.Core.GraphInfo;
@@ -575,6 +576,8 @@ namespace VPet_Simulator.Windows
                 });
                 try
                 {
+                    UnregisterHotKeys();
+                    _autoHitThroughTimer?.Stop();
                     while (Windows.Count != 0)
                     {
                         var w = Windows[0];
@@ -646,8 +649,9 @@ namespace VPet_Simulator.Windows
                     winMutiPlayer.lb = default;
                     winMutiPlayer.Close();
                 }
+                UnregisterHotKeys();
                 App.MainWindows.Remove(this);
-                SyncRawInputRegistration();
+                SyncAutoHitThroughTimer();
                 if (notifyIcon != null)
                 {
                     notifyIcon.Visible = false;
@@ -1009,18 +1013,8 @@ namespace VPet_Simulator.Windows
             Exit();
         }
 
-        [DllImport("user32", EntryPoint = "SetWindowLong")]
-        private static extern uint SetWindowLong(IntPtr hwnd, int nIndex, uint dwNewLong);
-
-        [DllImport("user32", EntryPoint = "GetWindowLong")]
-        private static extern uint GetWindowLong(IntPtr hwnd, int nIndex);
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
-            //const int WS_EX_TRANSPARENT = 0x20;
-            //const int GWL_EXSTYLE = -20;
-            //IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            //uint extendedStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
-            //SetWindowLong(hwnd, GWL_EXSTYLE, extendedStyle | WS_EX_TRANSPARENT);
             ((HwndSource)PresentationSource.FromVisual(this)).AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
             {
                 //想要让窗口透明穿透鼠标和触摸等，需要同时设置 WS_EX_LAYERED 和 WS_EX_TRANSPARENT 样式，
@@ -1044,15 +1038,10 @@ namespace VPet_Simulator.Windows
                     Marshal.StructureToPtr(styleStruct, lParam, false);
                     handled = true;
                 }
-                else if (msg == (int)Win32.WM.INPUT)
+                else if (msg == (int)Win32.WM.HOTKEY && _hotKeyActions.TryGetValue(wParam.ToInt32(), out var action))
                 {
-                    long now = Environment.TickCount64;
-                    if (now - _lastRawInputTick >= 16)
-                    {
-                        _lastRawInputTick = now;
-                        for (int i = 0; i < App.MainWindows.Count; i++)
-                            App.MainWindows[i].UpdateAutoHitThrough();
-                    }
+                    action();
+                    handled = true;
                 }
                 return IntPtr.Zero;
             });
@@ -1060,8 +1049,8 @@ namespace VPet_Simulator.Windows
         }
         private readonly bool _dwmEnabled;
         private readonly IntPtr _hwnd;
-        private static long _lastRawInputTick;
-        private static IntPtr _rawInputHwnd;
+        private static DispatcherTimer? _autoHitThroughTimer;
+        private System.Drawing.Point _lastAutoHitCursor;
         private bool _exTransparent;
         private bool _layeredAlphaInitialized;
         private readonly byte[] _pixelBuffer = new byte[4];
@@ -1080,7 +1069,7 @@ namespace VPet_Simulator.Windows
         /// </summary>
         public void ApplyAutoHitThroughSetting()
         {
-            SyncRawInputRegistration();
+            SyncAutoHitThroughTimer();
             if (!_dwmEnabled || AllowsTransparency || HitThrough)
                 return;
             if (Set.AutoHitThrough)
@@ -1089,30 +1078,34 @@ namespace VPet_Simulator.Windows
                 SetWindowTransparentExStyle(false);
         }
 
-        private static void SyncRawInputRegistration()
+        private static void SyncAutoHitThroughTimer()
         {
-            IntPtr target = IntPtr.Zero;
+            bool anyEnabled = false;
             for (int i = 0; i < App.MainWindows.Count; i++)
             {
                 var mw = App.MainWindows[i];
                 if (mw._dwmEnabled && !mw.AllowsTransparency && mw.Set.AutoHitThrough)
                 {
-                    target = mw._hwnd;
+                    anyEnabled = true;
                     break;
                 }
             }
-            if (target == _rawInputHwnd)
-                return;
-
-            var device = new Win32.User32.RAWINPUTDEVICE
+            if (!anyEnabled)
             {
-                usUsagePage = Win32.User32.HID_USAGE_PAGE_GENERIC,
-                usUsage = Win32.User32.HID_USAGE_GENERIC_MOUSE,
-                dwFlags = target == IntPtr.Zero ? Win32.User32.RIDEV_REMOVE : Win32.User32.RIDEV_INPUTSINK,
-                hwndTarget = target
-            };
-            if (Win32.User32.RegisterRawInputDevices(ref device, 1, (uint)Marshal.SizeOf<Win32.User32.RAWINPUTDEVICE>()))
-                _rawInputHwnd = target;
+                _autoHitThroughTimer?.Stop();
+                return;
+            }
+            if (_autoHitThroughTimer == null)
+            {
+                _autoHitThroughTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+                _autoHitThroughTimer.Tick += (_, _) =>
+                {
+                    for (int i = 0; i < App.MainWindows.Count; i++)
+                        App.MainWindows[i].UpdateAutoHitThrough();
+                };
+            }
+            if (!_autoHitThroughTimer.IsEnabled)
+                _autoHitThroughTimer.Start();
         }
 
         private void SetWindowTransparentExStyle(bool enable)
@@ -1140,19 +1133,20 @@ namespace VPet_Simulator.Windows
             if (!IsVisible || WindowState == WindowState.Minimized || PresentationSource.FromVisual(this) == null)
                 return;
 
-            bool leftPressed = (Win32.User32.GetAsyncKeyState(Win32.User32.VK_LBUTTON) & 0x8000) != 0;
             // 提起拖拽或长按捏脸期间锁死不穿透，防止丢失捕获或松手事件
-            if (Mouse.Captured != null || (Main?.isPress == true && leftPressed))
+            if (Mouse.Captured != null || (Main?.isPress == true && Mouse.LeftButton == MouseButtonState.Pressed))
             {
                 SetWindowTransparentExStyle(false);
                 return;
             }
 
-            if (!Win32.User32.GetCursorPos(out var pt) || !Win32.User32.GetWindowRect(_hwnd, out var rc))
+            if (!Win32.User32.GetWindowRect(_hwnd, out var rc))
                 return;
 
+            var pt = System.Windows.Forms.Cursor.Position;
             if (pt.X < rc.Left || pt.X >= rc.Right || pt.Y < rc.Top || pt.Y >= rc.Bottom)
             {
+                _lastAutoHitCursor = pt;
                 SetWindowTransparentExStyle(true);
                 return;
             }
@@ -1183,13 +1177,14 @@ namespace VPet_Simulator.Windows
 
             SetWindowTransparentExStyle(!opaque);
 
-            // 点击穿透时仍支持头顶透明区域滑动摸头（左键未按下时）
-            if (!opaque && !leftPressed && Main?.MainGrid is { IsVisible: true } mainGrid)
+            // 点击穿透时仍支持头顶透明区域滑动摸头（仅鼠标移动时触发）
+            if (!opaque && pt != _lastAutoHitCursor && Main?.MainGrid is { IsVisible: true } mainGrid)
             {
                 Point gridPt = MGHost.TransformToDescendant(mainGrid).Transform(hostPt);
                 if (gridPt.X >= 0 && gridPt.X <= mainGrid.ActualWidth && gridPt.Y >= 0 && gridPt.Y < 200)
                     Main.UpdateMouseWave(gridPt);
             }
+            _lastAutoHitCursor = pt;
         }
 
         private bool IsImagePixelOpaque(System.Windows.Controls.Image img, Point ptImg)

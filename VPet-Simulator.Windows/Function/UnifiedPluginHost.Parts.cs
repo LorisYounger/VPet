@@ -11,7 +11,7 @@ namespace VPet_Simulator.Windows;
 /// <summary>
 /// Windows 宿主的物品注册表
 /// </summary>
-/// <remarks>宿主先读取背包，再调用 LoadPlugin。在插件构造函数中注册时，创建器直接读取存档行。读档后注册时，宿主将背包中同类型的普通 Item 序列化，再交给创建器。</remarks>
+/// <remarks>宿主先读取仓库，再调用 LoadPlugin。在插件构造函数中注册时，创建器直接读取存档行。读档后注册时，宿主将仓库中同类型的普通 Item 序列化，再交给创建器。</remarks>
 internal sealed partial class UnifiedItemRegistry : IItemRegistry
 {
     private readonly MainWindow mw;

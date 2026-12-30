@@ -763,30 +763,72 @@
                 </ScrollViewer>
             </TabItem>
             <TabItem BorderBrush="{DynamicResource PrimaryDarker}" Header="{ll:Str 自定}">
-                <StackPanel>
-                    <TextBlock Background="{x:Null}" TextWrapping="Wrap">
-                        <Run Style="{StaticResource SettingHeadingRunStyle}" Text="{ll:Str 自定义链接}" /><LineBreak />
-                        <Run Text="{ll:Str '在自定栏添加快捷方式/网页/快捷键, 可以便携启动想要的功能'}" /><LineBreak />
-                        <Run Text="{ll:Str '键盘快捷键编写方法请参考'}" /> <Hyperlink Click="sendkey_click">
-                            <Run Text="{ll:Str '键盘快捷键 通用注解'}" />
-                        </Hyperlink><LineBreak />
-                        <Run Text="{ll:Str '右键进行排序/删除等操作'}" />
-                    </TextBlock>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="btn_DIY" Margin="4" Padding="1" Style="{StaticResource SecondaryButtonStyle}" Click="DIY_ADD_Click"
-                                Content="{ll:Str 添加新链接}" />
-                        <Button Grid.Column="1" Margin="4" Padding="1" Style="{StaticResource SecondaryButtonStyle}" Click="DIY_Save_Click"
-                                Content="{ll:Str 保存设置}" />
-                    </Grid>
-                    <ScrollViewer>
-                        <StackPanel x:Name="StackDIY" />
-                    </ScrollViewer>
-                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Background="{x:Null}" TextWrapping="Wrap">
+                            <Run Style="{StaticResource SettingHeadingRunStyle}" Text="{ll:Str 全局快捷键}" /><LineBreak />
+                            <Run FontSize="14" Text="{ll:Str '点击输入框按下组合键即可设置，按 Esc 或退格键清除'}" />
+                        </TextBlock>
+                        <Grid Margin="0,6,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="34" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 重置位置与状态}" />
+                            <local:HotKeyTextBox x:Name="HotKeyReset" Tag="reset" Grid.Row="0" Grid.Column="1" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                            <TextBlock Grid.Row="0" Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 置于顶层}" />
+                            <local:HotKeyTextBox x:Name="HotKeyTopMost" Tag="topmost" Grid.Row="0" Grid.Column="4" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
 
+                            <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 鼠标穿透}" />
+                            <local:HotKeyTextBox x:Name="HotKeyHitThrough" Tag="hitthrough" Grid.Row="1" Grid.Column="1" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str '隐藏/显示桌宠'}" />
+                            <local:HotKeyTextBox x:Name="HotKeyHide" Tag="hide" Grid.Row="1" Grid.Column="4" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 开关桌宠移动}" />
+                            <local:HotKeyTextBox x:Name="HotKeyMove" Tag="move" Grid.Row="2" Grid.Column="1" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                            <TextBlock Grid.Row="2" Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 打开工作面板}" />
+                            <local:HotKeyTextBox x:Name="HotKeyWork" Tag="work" Grid.Row="2" Grid.Column="4" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str '静音/恢复声音'}" />
+                            <local:HotKeyTextBox x:Name="HotKeyMute" Tag="mute" Grid.Row="3" Grid.Column="1" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                            <TextBlock Grid.Row="3" Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 唤出聊天框}"
+                                    ToolTip="{ll:Str '将桌宠移到鼠标处并打开聊天框'}" />
+                            <local:HotKeyTextBox x:Name="HotKeyTalk" Tag="talk" Grid.Row="3" Grid.Column="4" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str '打开更好买(收藏)'}" />
+                            <local:HotKeyTextBox x:Name="HotKeyFeed" Tag="feed" Grid.Row="4" Grid.Column="1" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                            <TextBlock Grid.Row="4" Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center" Text="{ll:Str 打开仓库}" />
+                            <local:HotKeyTextBox x:Name="HotKeyInventory" Tag="inventory" Grid.Row="4" Grid.Column="4" Margin="0,2" Style="{DynamicResource StandardTextBoxStyle}" />
+                        </Grid>
+
+                        <TextBlock Margin="0,6,0,0" Background="{x:Null}" TextWrapping="Wrap">
+                            <Run Style="{StaticResource SettingHeadingRunStyle}" Text="{ll:Str 自定义链接}" /><LineBreak />
+                            <Run FontSize="14" Text="{ll:Str '在自定栏添加常用程序或网页，可绑定快捷键一键打开'}" /><LineBreak />
+                            <Run FontSize="14" Text="{ll:Str '右键可选择文件、排序或删除'}" />
+                        </TextBlock>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="btn_DIY" Margin="4" Padding="1" Style="{StaticResource SecondaryButtonStyle}" Click="DIY_ADD_Click"
+                                    Content="{ll:Str 添加新链接}" />
+                            <Button Grid.Column="1" Margin="4" Padding="1" Style="{StaticResource SecondaryButtonStyle}" Click="DIY_Save_Click"
+                                    Content="{ll:Str 保存设置}" />
+                        </Grid>
+                        <StackPanel x:Name="StackDIY" />
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem BorderBrush="{DynamicResource PrimaryDarker}" Header="{ll:Str 诊断}">
                 <ScrollViewer>
