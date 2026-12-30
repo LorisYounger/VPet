@@ -466,11 +466,12 @@ namespace VPet_Simulator.Windows
                 }
             }
 
-            //Steam云存档放在锁外执行，避免阻塞本地落盘和退出流程
+            //Steam云存档与统计放在锁外执行，避免阻塞本地落盘和退出流程
             if (IsSteamUser)
             {
                 try
                 {
+                    SteamUserStats.StoreStats();
                     var cloudPrefix = $"VPetCloud/Save{PrefixSave}_";
                     if (SteamRemoteStorage.FileWrite($"{cloudPrefix}{(DateTime.Now.Ticks / 60000):X}.lps", Encoding.UTF8.GetBytes(savesdata)))
                     {
@@ -1350,11 +1351,6 @@ namespace VPet_Simulator.Windows
             var smm = save.StrengthMax - 1;
             if (save.Strength > smm && save.Feeling > save.FeelingMax - 1 && save.StrengthFood > save.StrengthMax - 1 && save.StrengthDrink > save.StrengthMax - 1)
                 stat[(gint)"stat_100_all"]++;
-
-            if (IsSteamUser)
-            {
-                Task.Run(SteamUserStats.StoreStats);
-            }
         }
         /// <summary>
         /// 加载游戏存档
